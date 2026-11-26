@@ -1,0 +1,3670 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Mini-Escavatore Urbano — WebXR (Meta Quest 2) & PC</title>
+  <style>
+    /* Reset e layout fullscreen responsivo */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #7ab2e3;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #f3f4f6;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* HUD compatto per PC Desktop (nascosto automaticamente in VR) */
+    #pc-hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+
+    #pc-hud.hidden-vr {
+      display: none !important;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .hud-card {
+      background: rgba(24, 28, 34, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+      pointer-events: auto;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .badge-mode {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #d49b27;
+      color: #1a1a1a;
+      text-transform: uppercase;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .badge-mode.drive {
+      background: #4ea860;
+      color: #ffffff;
+    }
+
+    .app-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 215px;
+    }
+
+    .progress-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #d1d5db;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #c98a2c, #e2b03b);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .progress-bar-fill.complete {
+      background: linear-gradient(90deg, #3f9c55, #67c27c);
+    }
+
+    .bucket-meter {
+      font-size: 11px;
+      color: #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      margin-top: 2px;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn-hud {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(34, 40, 49, 0.85);
+      color: #f3f4f6;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+    }
+
+    .btn-hud:hover {
+      background: rgba(54, 63, 76, 0.92);
+      border-color: rgba(255, 255, 255, 0.38);
+      transform: translateY(-1px);
+    }
+
+    .btn-hud:active {
+      transform: translateY(1px);
+    }
+
+    .btn-hud.accent {
+      background: linear-gradient(180deg, #c79028, #a6741b);
+      color: #16181c;
+      border-color: rgba(255, 224, 150, 0.4);
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .controls-legend {
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      max-width: 590px;
+    }
+
+    .controls-legend strong {
+      color: #f3c45d;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: #ffffff;
+    }
+
+    /* Toast messaggi non bloccanti (mai usare alert) */
+    #toast-box {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(22, 27, 34, 0.9);
+      border: 1px solid rgba(236, 186, 75, 0.55);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 25;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+    }
+
+    #toast-box.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Posizionamento elegante del bottone WebXR standard */
+    #VRButton {
+      bottom: 18px !important;
+      right: 18px !important;
+      left: auto !important;
+      width: auto !important;
+      min-width: 145px !important;
+      padding: 10px 18px !important;
+      border-radius: 12px !important;
+      font-family: inherit !important;
+      font-weight: 700 !important;
+      letter-spacing: 0.03em !important;
+      background: rgba(24, 30, 38, 0.88) !important;
+      border: 1px solid rgba(240, 192, 82, 0.6) !important;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32) !important;
+    }
+
+
+    /* ===================== MENU PRINCIPALE / PAUSA ===================== */
+    body.menu-open #pc-hud { visibility: hidden; }
+    .menu-overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: none; align-items: center; justify-content: center;
+      padding: 18px;
+      background:
+        radial-gradient(ellipse at 50% 40%, rgba(12,16,22,0.38) 0%, rgba(8,11,16,0.78) 100%);
+      backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+      animation: menuFade 0.28s ease;
+    }
+    .menu-overlay.visible { display: flex; }
+    @keyframes menuFade { from { opacity: 0; } to { opacity: 1; } }
+
+    .menu-panel {
+      width: min(460px, 100%);
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+      background: rgba(22, 27, 34, 0.92);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-top: 3px solid #d49b27;
+      border-radius: 16px;
+      padding: 26px 26px 22px;
+      box-shadow: 0 24px 70px rgba(0,0,0,0.5);
+    }
+    .menu-eyebrow {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
+      text-transform: uppercase; color: #e2b03b;
+    }
+    .menu-title { font-size: 27px; line-height: 1.15; font-weight: 800; color: #f8fafc; margin: 6px 0 6px; }
+    .menu-sub { font-size: 13px; line-height: 1.5; color: #aeb8c6; margin-bottom: 20px; }
+
+    .menu-screen { display: none; flex-direction: column; gap: 10px; }
+    .menu-screen.active { display: flex; }
+
+    .menu-btn {
+      appearance: none; width: 100%; text-align: left;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(40, 47, 58, 0.85);
+      color: #f3f4f6; font: inherit; font-size: 15px; font-weight: 600;
+      padding: 13px 16px; border-radius: 11px; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+    .menu-btn small { font-size: 11.5px; font-weight: 500; color: #9aa6b6; }
+    .menu-btn:hover, .menu-btn:focus-visible {
+      background: rgba(62, 72, 87, 0.95); border-color: rgba(255,255,255,0.4);
+      transform: translateY(-1px); outline: none;
+    }
+    .menu-btn:active { transform: translateY(1px); }
+    .menu-btn.primary {
+      background: linear-gradient(180deg, #d5a02e, #a8761c);
+      border-color: rgba(255, 224, 150, 0.5); color: #14161a; font-size: 16px; font-weight: 800;
+    }
+    .menu-btn.primary small { color: rgba(20,22,26,0.7); }
+    .menu-btn.primary:hover, .menu-btn.primary:focus-visible { background: linear-gradient(180deg, #e2ae3a, #b58120); }
+    .menu-btn.ghost { background: transparent; justify-content: center; color: #cbd5e1; }
+    .menu-btn[hidden] { display: none; }
+
+    .menu-note { font-size: 11.5px; color: #8793a3; line-height: 1.5; margin-top: 6px; }
+
+    .menu-h { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #e2b03b; margin: 6px 0 -2px; }
+    .menu-row { display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; }
+    .menu-row-head { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 600; color: #e5e9ef; }
+    .menu-row-head span:last-child { color: #e2b03b; font-variant-numeric: tabular-nums; }
+    .menu-row input[type=range] { width: 100%; accent-color: #d49b27; }
+    .seg { display: flex; gap: 6px; }
+    .seg button {
+      flex: 1; appearance: none; font: inherit; font-size: 13px; font-weight: 600;
+      padding: 9px 6px; border-radius: 9px; cursor: pointer; color: #cbd5e1;
+      background: rgba(40,47,58,0.85); border: 1px solid rgba(255,255,255,0.16);
+    }
+    .seg button.on { background: #d49b27; color: #15171b; border-color: rgba(255,224,150,0.6); }
+
+    .ctl-table { width: 100%; border-collapse: collapse; font-size: 13px; color: #dfe5ec; }
+    .ctl-table td { padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,0.08); vertical-align: top; }
+    .ctl-table td:first-child { white-space: nowrap; padding-right: 12px; }
+
+    @media (max-width: 720px) {
+      .controls-legend { display: none; }
+      .progress-wrap { min-width: 170px; }
+    }
+  </style>
+
+  <!-- Import Map ES Modules per Three.js r160 e Addons WebXR -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Toast informativo -->
+  <div id="toast-box" role="status" aria-live="polite"></div>
+
+  <!-- HUD Desktop (nascosto automaticamente in sessione VR) -->
+  <div id="pc-hud">
+    <div class="hud-top">
+      <div class="hud-card">
+        <div class="title-row">
+          <span class="app-title">Mini-Escavatore Urbano</span>
+          <span id="hud-mode-badge" class="badge-mode">SCAVO</span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-labels">
+            <span>Cassone Scarrabile</span>
+            <strong id="hud-dumpster-pct">0%</strong>
+          </div>
+          <div class="progress-bar-bg">
+            <div id="hud-dumpster-bar" class="progress-bar-fill"></div>
+          </div>
+          <div class="bucket-meter">
+            <span>Carico benna: <strong id="hud-bucket-pct">0%</strong></span>
+            <span id="hud-cam-label">Visuale: Cabina</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-menu" class="btn-hud" type="button">&#9776; Menu (Esc)</button>
+        <button id="btn-cam" class="btn-hud" type="button">Camera (C)</button>
+        <button id="btn-audio" class="btn-hud" type="button">Audio: ON (M)</button>
+        <button id="btn-reset" class="btn-hud accent" type="button">Nuovo Turno (R)</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="hud-card controls-legend">
+        <div>
+          <strong>Joystick SX:</strong> <span class="kbd">A</span>/<span class="kbd">D</span> Torretta &middot; <span class="kbd">W</span>/<span class="kbd">S</span> Avambraccio
+          &nbsp;|&nbsp;
+          <strong>Joystick DX:</strong> <span class="kbd">&uarr;</span>/<span class="kbd">&darr;</span> (o <span class="kbd">I</span>/<span class="kbd">K</span>) Braccio &middot; <span class="kbd">&larr;</span>/<span class="kbd">&rarr;</span> (o <span class="kbd">J</span>/<span class="kbd">L</span>) Benna
+        </div>
+        <div>
+          <strong>Cingoli:</strong> tieni <span class="kbd">Shift</span> + <span class="kbd">W</span>/<span class="kbd">S</span> (SX) &amp; <span class="kbd">&uarr;</span>/<span class="kbd">&darr;</span> (DX)
+          &nbsp;|&nbsp;
+          <strong>Guarda:</strong> Trascina Mouse &nbsp;|&nbsp; <strong>Menu:</strong> <span class="kbd">Esc</span> &nbsp;|&nbsp; <strong>VR Quest 2:</strong> Afferra i 2 joystick col <em>Grip</em> (<em>Trigger</em> = Cingoli, <em>A/X</em> = Centra seduta)
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MENU PRINCIPALE / PAUSA -->
+  <div id="menu-overlay" class="menu-overlay visible" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+    <div class="menu-panel">
+      <div class="menu-eyebrow" id="menu-eyebrow">Cantiere urbano &middot; WebXR</div>
+      <h1 class="menu-title" id="menu-title">Mini-Escavatore Urbano</h1>
+      <p class="menu-sub" id="menu-sub">Scava nell'area di lavoro e riempi il cassone scarrabile. Funziona su PC e in VR con Meta Quest.</p>
+
+      <!-- Schermata principale -->
+      <section id="screen-main" class="menu-screen active">
+        <button id="m-play" class="menu-btn primary" type="button"><span id="m-play-label">Inizia il turno</span><small>Invio</small></button>
+        <button id="m-new" class="menu-btn" type="button" hidden><span>Nuovo turno</span><small>R</small></button>
+        <button id="m-controls" class="menu-btn" type="button"><span>Comandi</span><small>tastiera &amp; VR</small></button>
+        <button id="m-settings" class="menu-btn" type="button"><span>Impostazioni</span><small>audio, mouse, difficolt&agrave;</small></button>
+        <p class="menu-note">Per giocare in realt&agrave; virtuale usa il pulsante <strong>ENTER VR</strong> in basso a destra.</p>
+      </section>
+
+      <!-- Comandi -->
+      <section id="screen-controls" class="menu-screen">
+        <div class="menu-h">Tastiera &amp; mouse</div>
+        <table class="ctl-table">
+          <tr><td><span class="kbd">A</span> <span class="kbd">D</span></td><td>Ruota la torretta</td></tr>
+          <tr><td><span class="kbd">W</span> <span class="kbd">S</span></td><td>Avambraccio</td></tr>
+          <tr><td><span class="kbd">&uarr;</span> <span class="kbd">&darr;</span> / <span class="kbd">I</span> <span class="kbd">K</span></td><td>Braccio principale</td></tr>
+          <tr><td><span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> / <span class="kbd">J</span> <span class="kbd">L</span></td><td>Benna (chiudi / scarica)</td></tr>
+          <tr><td><span class="kbd">Shift</span> + <span class="kbd">W</span><span class="kbd">S</span> / <span class="kbd">&uarr;</span><span class="kbd">&darr;</span></td><td>Cingoli sinistro / destro (guida)</td></tr>
+          <tr><td>Mouse</td><td>Trascina per guardare; rotellina = zoom (visuale esterna)</td></tr>
+          <tr><td><span class="kbd">C</span> &middot; <span class="kbd">M</span> &middot; <span class="kbd">R</span> &middot; <span class="kbd">Esc</span></td><td>Camera &middot; Audio &middot; Nuovo turno &middot; Menu</td></tr>
+        </table>
+        <div class="menu-h">VR Meta Quest</div>
+        <p class="menu-note" style="margin-top:0">Afferra i due joystick con il tasto <em>Grip</em>; col <em>Trigger</em> premuto muovi i cingoli; <em>A/X</em> ricentra la seduta.</p>
+        <button class="menu-btn ghost m-back" type="button">&larr; Indietro</button>
+      </section>
+
+      <!-- Impostazioni -->
+      <section id="screen-settings" class="menu-screen">
+        <div class="menu-row">
+          <div class="menu-row-head"><span>Volume</span><span id="set-vol-val">45%</span></div>
+          <input id="set-vol" type="range" min="0" max="100" value="45" />
+        </div>
+        <div class="menu-row">
+          <div class="menu-row-head"><span>Audio</span></div>
+          <div class="seg" id="seg-audio"><button type="button" data-v="on" class="on">Attivo</button><button type="button" data-v="off">Muto</button></div>
+        </div>
+        <div class="menu-row">
+          <div class="menu-row-head"><span>Sensibilit&agrave; mouse</span><span id="set-sens-val">100%</span></div>
+          <input id="set-sens" type="range" min="40" max="200" value="100" />
+        </div>
+        <div class="menu-row">
+          <div class="menu-row-head"><span>Difficolt&agrave; (terra per riempire il cassone)</span></div>
+          <div class="seg" id="seg-diff"><button type="button" data-v="easy">Facile</button><button type="button" data-v="normal" class="on">Normale</button><button type="button" data-v="hard">Difficile</button></div>
+        </div>
+        <div class="menu-row">
+          <div class="menu-row-head"><span>Visuale PC</span></div>
+          <div class="seg" id="seg-cam"><button type="button" data-v="cab" class="on">Cabina</button><button type="button" data-v="orbit">Esterna</button></div>
+        </div>
+        <button class="menu-btn ghost m-back" type="button">&larr; Indietro</button>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { VRButton } from 'three/addons/webxr/VRButton.js';
+
+    // =========================================================================
+    // 1. UTILITA' E STATO GLOBALE UNIFICATO (VR & PC)
+    // =========================================================================
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    // Generatore pseudo-casuale deterministico per un tessuto urbano coerente e bilanciato
+    function createSeededRandom(seed = 1337) {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    }
+    const cityRand = createSeededRandom(42071);
+
+    /**
+     * Stato unificato dei comandi dell'escavatore (-1 .. +1).
+     * Alimentato dai joystick fisici afferrati in VR o dalla tastiera su PC.
+     */
+    const controlsState = {
+      leftX: 0,       // Rotazione torretta (-1 sinistra, +1 destra)
+      leftY: 0,       // Avambraccio (+1 estendi, -1 ritrai) oppure Cingolo SX in driveMode
+      rightX: 0,      // Benna (-1 chiudi/scava, +1 apri/scarica)
+      rightY: 0,      // Braccio principale (+1 abbassa, -1 alza) oppure Cingolo DX in driveMode
+      driveMode: false
+    };
+
+    const gameState = {
+      bucketLoad: 0,          // 0..1 quantità di terra nella benna
+      dumpsterFill: 0,        // 0..1 riempimento cassone
+      shiftCompleted: false,
+      diggingIntensity: 0,    // 0..1 intensità scavo corrente
+      hydraulicLoad: 0,       // 0..1 sforzo idraulico complessivo
+      camMode: 'cab',         // 'cab' | 'orbit'
+      audioMuted: false,
+      mouseSens: 1,           // moltiplicatore sensibilità mouse
+      fillPerClod: 0.0145     // difficoltà: quanto riempie il cassone ogni zolla
+    };
+
+    // Riferimenti DOM HUD
+    const pcHud = document.getElementById('pc-hud');
+    const hudModeBadge = document.getElementById('hud-mode-badge');
+    const hudDumpsterPct = document.getElementById('hud-dumpster-pct');
+    const hudDumpsterBar = document.getElementById('hud-dumpster-bar');
+    const hudBucketPct = document.getElementById('hud-bucket-pct');
+    const hudCamLabel = document.getElementById('hud-cam-label');
+    const btnCam = document.getElementById('btn-cam');
+    const btnAudio = document.getElementById('btn-audio');
+    const btnReset = document.getElementById('btn-reset');
+    const toastBox = document.getElementById('toast-box');
+
+    let toastTimer = null;
+    function showToast(msg, duration = 2600) {
+      toastBox.textContent = msg;
+      toastBox.classList.add('visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastBox.classList.remove('visible'), duration);
+    }
+
+    // =========================================================================
+    // 2. MOTORE AUDIO PROCEDURALE SPAZIALE COLLEGATO A THREE.AUDIOLISTENER
+    // =========================================================================
+    class ProceduralAudioEngine {
+      constructor(listener) {
+        this.listener = listener;
+        this.ctx = null;
+        this.initialized = false;
+        this.muted = false;
+        this.volume = 0.45;
+        this.engineAnchor = null;
+        this.bucketAnchor = null;
+      }
+
+      bindAnchors(engineAnchor, bucketAnchor) {
+        this.engineAnchor = engineAnchor;
+        this.bucketAnchor = bucketAnchor;
+      }
+
+      init() {
+        if (this.initialized) {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return;
+        }
+        try {
+          this.ctx = this.listener.context;
+          if (!this.ctx) return;
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+
+          this.listener.setMasterVolume(this.muted ? 0 : this.volume);
+
+          // --- Motore Diesel caldo al minimo + modulazione sotto sforzo ---
+          this.engineOut = this.ctx.createGain();
+          this.engineOut.gain.value = 0.26;
+
+          this.engineOsc1 = this.ctx.createOscillator();
+          this.engineOsc2 = this.ctx.createOscillator();
+          this.engineOsc1.type = 'sawtooth';
+          this.engineOsc2.type = 'triangle';
+          this.engineOsc1.frequency.value = 34;
+          this.engineOsc2.frequency.value = 68;
+
+          this.engineFilter = this.ctx.createBiquadFilter();
+          this.engineFilter.type = 'lowpass';
+          this.engineFilter.frequency.value = 155;
+          this.engineFilter.Q.value = 2.2;
+
+          this.lfo = this.ctx.createOscillator();
+          this.lfo.frequency.value = 11.5;
+          this.lfoGain = this.ctx.createGain();
+          this.lfoGain.gain.value = 18;
+          this.lfo.connect(this.lfoGain);
+          this.lfoGain.connect(this.engineFilter.frequency);
+
+          this.engineOsc1.connect(this.engineFilter);
+          this.engineOsc2.connect(this.engineFilter);
+          this.engineFilter.connect(this.engineOut);
+
+          // Collega il motore al PositionalAudio sul cofano posteriore (se disponibile)
+          if (this.engineAnchor) {
+            const posEngine = new THREE.PositionalAudio(this.listener);
+            posEngine.setRefDistance(2.2);
+            posEngine.setRolloffFactor(0.6);
+            posEngine.setNodeSource(this.engineOut);
+            this.engineAnchor.add(posEngine);
+          } else {
+            this.engineOut.connect(this.listener.getInput());
+          }
+
+          this.engineOsc1.start();
+          this.engineOsc2.start();
+          this.lfo.start();
+
+          // --- Buffer rumore bianco per idraulica e terra ---
+          const noiseLen = this.ctx.sampleRate * 2;
+          const noiseBuf = this.ctx.createBuffer(1, noiseLen, this.ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < noiseLen; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+
+          // --- Sibilo olio idraulico + scricchiolio terra (spazializzati vicino alla benna/braccio) ---
+          this.workOut = this.ctx.createGain();
+          this.workOut.gain.value = 1.0;
+
+          this.hydroNoise = this.ctx.createBufferSource();
+          this.hydroNoise.buffer = noiseBuf;
+          this.hydroNoise.loop = true;
+
+          this.hydroFilter = this.ctx.createBiquadFilter();
+          this.hydroFilter.type = 'bandpass';
+          this.hydroFilter.frequency.value = 1350;
+          this.hydroFilter.Q.value = 3.4;
+
+          this.hydroGain = this.ctx.createGain();
+          this.hydroGain.gain.value = 0.0;
+
+          this.hydroWhine = this.ctx.createOscillator();
+          this.hydroWhine.type = 'sine';
+          this.hydroWhine.frequency.value = 380;
+          this.hydroWhineGain = this.ctx.createGain();
+          this.hydroWhineGain.gain.value = 0.0;
+
+          this.hydroNoise.connect(this.hydroFilter);
+          this.hydroFilter.connect(this.hydroGain);
+          this.hydroGain.connect(this.workOut);
+          this.hydroWhine.connect(this.hydroWhineGain);
+          this.hydroWhineGain.connect(this.workOut);
+
+          this.digNoise = this.ctx.createBufferSource();
+          this.digNoise.buffer = noiseBuf;
+          this.digNoise.loop = true;
+
+          this.digFilter = this.ctx.createBiquadFilter();
+          this.digFilter.type = 'bandpass';
+          this.digFilter.frequency.value = 340;
+          this.digFilter.Q.value = 1.4;
+
+          this.digGain = this.ctx.createGain();
+          this.digGain.gain.value = 0.0;
+
+          this.digNoise.connect(this.digFilter);
+          this.digFilter.connect(this.digGain);
+          this.digGain.connect(this.workOut);
+
+          if (this.bucketAnchor) {
+            const posWork = new THREE.PositionalAudio(this.listener);
+            posWork.setRefDistance(3.0);
+            posWork.setRolloffFactor(0.5);
+            posWork.setNodeSource(this.workOut);
+            this.bucketAnchor.add(posWork);
+          } else {
+            this.workOut.connect(this.listener.getInput());
+          }
+
+          this.hydroNoise.start();
+          this.hydroWhine.start();
+          this.digNoise.start();
+
+          this.initialized = true;
+        } catch (err) {
+          console.warn('Audio procedurale non disponibile:', err);
+        }
+      }
+
+      setMuted(m) {
+        this.muted = m;
+        try {
+          this.listener.setMasterVolume(m ? 0 : this.volume);
+        } catch (_) {}
+      }
+
+      setVolume(v) {
+        this.volume = v;
+        try {
+          if (!this.muted) this.listener.setMasterVolume(v);
+        } catch (_) {}
+      }
+
+      update(hydroLoad, digIntensity, driveActive) {
+        if (!this.initialized || !this.ctx || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        const load = clamp(hydroLoad + digIntensity * 0.65, 0, 1.3);
+
+        const baseFreq = 34 + load * 13 + (driveActive ? 5 : 0) - digIntensity * 3.5;
+        this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.08);
+        this.engineOsc2.frequency.setTargetAtTime(baseFreq * 2, now, 0.08);
+        this.engineFilter.frequency.setTargetAtTime(145 + load * 185, now, 0.08);
+
+        this.hydroGain.gain.setTargetAtTime(hydroLoad * 0.075, now, 0.06);
+        this.hydroWhineGain.gain.setTargetAtTime(hydroLoad * 0.02, now, 0.06);
+        this.hydroWhine.frequency.setTargetAtTime(340 + hydroLoad * 220, now, 0.07);
+
+        this.digGain.gain.setTargetAtTime(digIntensity * 0.36, now, 0.05);
+        this.digFilter.frequency.setTargetAtTime(280 + digIntensity * 260, now, 0.06);
+      }
+
+      playDumpThud(pan = 0.45) {
+        if (!this.initialized || !this.ctx || this.muted || this.ctx.state !== 'running') return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(115 + Math.random() * 35, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+          if (this.ctx.createStereoPanner) {
+            const panner = this.ctx.createStereoPanner();
+            panner.pan.value = clamp(pan, -1, 1);
+            osc.connect(gain);
+            gain.connect(panner);
+            panner.connect(this.listener.getInput());
+          } else {
+            osc.connect(gain);
+            gain.connect(this.listener.getInput());
+          }
+          osc.start(now);
+          osc.stop(now + 0.17);
+        } catch (_) {}
+      }
+
+      playClick(pitch = 680) {
+        if (!this.initialized || !this.ctx || this.muted || this.ctx.state !== 'running') return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(pitch, now);
+          osc.frequency.exponentialRampToValueAtTime(pitch * 0.5, now + 0.045);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.connect(gain);
+          gain.connect(this.listener.getInput());
+          osc.start(now);
+          osc.stop(now + 0.055);
+        } catch (_) {}
+      }
+
+      playCompletionChime() {
+        if (!this.initialized || !this.ctx || this.muted || this.ctx.state !== 'running') return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.11;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.connect(gain);
+          gain.connect(this.listener.getInput());
+          osc.start(now);
+          osc.stop(now + 0.48);
+        });
+      }
+    }
+
+    // =========================================================================
+    // 3. GENERATORE DI TEXTURE PROCEDURALI ANTI-AFFATICAMENTO (CANVAS + BUMP)
+    // =========================================================================
+    let maxAniso = 4;
+
+    function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.anisotropy = maxAniso;
+      tex.generateMipmaps = true;
+      if (isColor) {
+        tex.colorSpace = THREE.SRGBColorSpace;
+      }
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Terreno scavabile granuloso multi-tono con micro-ciottoli
+    function createSoilTextures(repeat = 4) {
+      const size = 512;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = size;
+      cCol.height = cBump.height = size;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      ctx.fillStyle = '#6b533b';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 190; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 14 + Math.random() * 44;
+        const shade = Math.random();
+        ctx.fillStyle = shade > 0.5
+          ? `rgba(92, 70, 48, ${0.12 + Math.random() * 0.16})`
+          : `rgba(130, 104, 76, ${0.10 + Math.random() * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bv = Math.floor(110 + (shade - 0.5) * 70);
+        bctx.fillStyle = `rgba(${bv},${bv},${bv},0.22)`;
+        bctx.beginPath();
+        bctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+        bctx.fill();
+      }
+
+      for (let i = 0; i < 6800; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const s = 1 + Math.random() * 2.8;
+        const pick = Math.random();
+        if (pick < 0.35) ctx.fillStyle = '#533e2b';
+        else if (pick < 0.72) ctx.fillStyle = '#7e6347';
+        else if (pick < 0.92) ctx.fillStyle = '#998268';
+        else ctx.fillStyle = '#a89c8d';
+        ctx.fillRect(x, y, s, s);
+
+        const b = pick > 0.88 ? 225 : (pick < 0.35 ? 65 : 155);
+        bctx.fillStyle = `rgb(${b},${b},${b})`;
+        bctx.fillRect(x, y, s, s);
+      }
+
+      return {
+        map: finalizeTexture(cCol, repeat, repeat, true),
+        bumpMap: finalizeTexture(cBump, repeat, repeat, false)
+      };
+    }
+
+    // Asfalto poroso con grana minerale e lievi crepe
+    function createAsphaltTextures(repeat = 28) {
+      const size = 512;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = size;
+      cCol.height = cBump.height = size;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      ctx.fillStyle = '#4c5056';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#7f7f7f';
+      bctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 9500; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const v = 58 + Math.floor(Math.random() * 44);
+        ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+        ctx.fillRect(x, y, 2, 2);
+
+        const bv = 70 + Math.floor(Math.random() * 120);
+        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bctx.fillRect(x, y, 2, 2);
+      }
+
+      ctx.strokeStyle = 'rgba(34, 36, 40, 0.42)';
+      bctx.strokeStyle = 'rgba(25, 25, 25, 0.65)';
+      ctx.lineWidth = 1.2;
+      bctx.lineWidth = 1.5;
+      for (let c = 0; c < 6; c++) {
+        let x = Math.random() * size;
+        let y = Math.random() * size;
+        ctx.beginPath(); bctx.beginPath();
+        ctx.moveTo(x, y); bctx.moveTo(x, y);
+        for (let s = 0; s < 10; s++) {
+          x += (Math.random() - 0.5) * 45;
+          y += (Math.random() - 0.5) * 45;
+          ctx.lineTo(x, y); bctx.lineTo(x, y);
+        }
+        ctx.stroke(); bctx.stroke();
+      }
+
+      return {
+        map: finalizeTexture(cCol, repeat, repeat, true),
+        bumpMap: finalizeTexture(cBump, repeat, repeat, false)
+      };
+    }
+
+    // Marciapiedi a piastrelle in pietra/cemento poroso
+    function createSidewalkTextures(repeatX = 18, repeatY = 18) {
+      const size = 256;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = size;
+      cCol.height = cBump.height = size;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      ctx.fillStyle = '#b7b3aa';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#909090';
+      bctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 3400; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const v = 156 + Math.floor(Math.random() * 42);
+        ctx.fillStyle = `rgb(${v},${v - 2},${v - 7})`;
+        ctx.fillRect(x, y, 2, 2);
+        const bv = 100 + Math.floor(Math.random() * 75);
+        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bctx.fillRect(x, y, 2, 2);
+      }
+
+      ctx.strokeStyle = 'rgba(72, 70, 66, 0.52)';
+      ctx.lineWidth = 3;
+      bctx.strokeStyle = '#242424';
+      bctx.lineWidth = 4;
+      const step = size / 2;
+      for (let g = 0; g <= size; g += step) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, size); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(size, g); ctx.stroke();
+        bctx.beginPath(); bctx.moveTo(g, 0); bctx.lineTo(g, size); bctx.stroke();
+        bctx.beginPath(); bctx.moveTo(0, g); bctx.lineTo(size, g); bctx.stroke();
+      }
+
+      return {
+        map: finalizeTexture(cCol, repeatX, repeatY, true),
+        bumpMap: finalizeTexture(cBump, repeatX, repeatY, false)
+      };
+    }
+
+    // Metallo verniciato opaco con micro-grana e lieve usura
+    function createPaintedMetalTextures(baseHex, speckleDark, speckleLight, repeat = 2) {
+      const size = 256;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = size;
+      cCol.height = cBump.height = size;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, size, size);
+
+      for (let i = 0; i < 70; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const r = 10 + Math.random() * 35;
+        ctx.fillStyle = i % 2 === 0 ? speckleDark : speckleLight;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let i = 0; i < 3600; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(x, y, 2, 2);
+        const bv = 110 + Math.floor(Math.random() * 36);
+        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bctx.fillRect(x, y, 2, 2);
+      }
+
+      return {
+        map: finalizeTexture(cCol, repeat, repeat, true),
+        bumpMap: finalizeTexture(cBump, repeat, repeat, false)
+      };
+    }
+
+    // Gomma zigrinata per cingoli e impugnature
+    function createTrackRubberTextures(repeatY = 8) {
+      const size = 256;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = size;
+      cCol.height = cBump.height = size;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      ctx.fillStyle = '#2d3034';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#404040';
+      bctx.fillRect(0, 0, size, size);
+
+      const bars = 8;
+      const barH = size / bars;
+      for (let i = 0; i < bars; i++) {
+        const y = i * barH;
+        ctx.fillStyle = '#3b3e42';
+        ctx.fillRect(10, y + 5, size - 20, barH - 12);
+        ctx.fillStyle = '#5a4e42';
+        ctx.fillRect(0, y, size, 5);
+
+        bctx.fillStyle = '#dcdcdc';
+        bctx.fillRect(10, y + 5, size - 20, barH - 12);
+        bctx.fillStyle = '#181818';
+        bctx.fillRect(0, y, size, 5);
+      }
+
+      for (let i = 0; i < 2000; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      return {
+        map: finalizeTexture(cCol, 1, repeatY, true),
+        bumpMap: finalizeTexture(cBump, 1, repeatY, false)
+      };
+    }
+
+    // Facciate urbane dettagliate (intonaco/mattoni, marcapiani, persiane, finestre variegate)
+    function createBuildingFacadeTextures(wallColor, trimColor, shutterColor, style = 'plaster') {
+      const w = 512, h = 512;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = w;
+      cCol.height = cBump.height = h;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      ctx.fillStyle = wallColor;
+      ctx.fillRect(0, 0, w, h);
+      bctx.fillStyle = '#a8a8a8';
+      bctx.fillRect(0, 0, w, h);
+
+      if (style === 'brick') {
+        const bh = 12, bw = 28;
+        for (let row = 0; row < h / bh; row++) {
+          const offset = (row % 2) * (bw / 2);
+          for (let col = -1; col < w / bw + 1; col++) {
+            const shade = (Math.random() - 0.5) * 20;
+            ctx.fillStyle = shade > 0
+              ? `rgba(255,245,235,${shade / 255})`
+              : `rgba(40,24,18,${-shade / 255})`;
+            ctx.fillRect(col * bw + offset, row * bh, bw - 2, bh - 2);
+            ctx.strokeStyle = 'rgba(218, 208, 195, 0.25)';
+            ctx.strokeRect(col * bw + offset, row * bh, bw, bh);
+          }
+        }
+      } else if (style === 'stone') {
+        // Bugnato leggero orizzontale
+        for (let y = 0; y < h; y += 32) {
+          ctx.fillStyle = 'rgba(0,0,0,0.055)';
+          ctx.fillRect(0, y, w, 2);
+          bctx.fillStyle = '#6e6e6e';
+          bctx.fillRect(0, y, w, 2);
+        }
+      }
+
+      // Grana organica dell'intonaco (anti-superfici-lisce)
+      for (let i = 0; i < 7200; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.055)';
+        ctx.fillRect(x, y, 2, 2);
+        const bv = 146 + Math.floor(Math.random() * 38);
+        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bctx.fillRect(x, y, 2, 2);
+      }
+
+      // 4 finestre x 4 piani per tile (~12m x 12.8m)
+      const cols = 4, rows = 4;
+      const cellW = w / cols, cellH = h / rows;
+
+      for (let r = 0; r < rows; r++) {
+        // Marcapiano architettonico tra i piani
+        ctx.fillStyle = trimColor;
+        ctx.fillRect(0, r * cellH, w, 8);
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(0, r * cellH + 8, w, 3);
+        bctx.fillStyle = '#ececec';
+        bctx.fillRect(0, r * cellH, w, 8);
+
+        for (let c = 0; c < cols; c++) {
+          const wx = c * cellW + 28;
+          const wy = r * cellH + 26;
+          const ww = cellW - 56;
+          const wh = cellH - 44;
+
+          // Persiane laterali aperte (stile urbano europeo/italiano)
+          if (shutterColor) {
+            const sw = 14;
+            ctx.fillStyle = shutterColor;
+            ctx.fillRect(wx - sw - 3, wy - 2, sw, wh + 4);
+            ctx.fillRect(wx + ww + 3, wy - 2, sw, wh + 4);
+            // Lamelle persiane
+            ctx.fillStyle = 'rgba(0,0,0,0.18)';
+            for (let sy = wy + 4; sy < wy + wh; sy += 7) {
+              ctx.fillRect(wx - sw - 1, sy, sw - 4, 2);
+              ctx.fillRect(wx + ww + 5, sy, sw - 4, 2);
+            }
+            bctx.fillStyle = '#d4d4d4';
+            bctx.fillRect(wx - sw - 3, wy - 2, sw, wh + 4);
+            bctx.fillRect(wx + ww + 3, wy - 2, sw, wh + 4);
+          }
+
+          // Cornice esterna chiara
+          ctx.fillStyle = trimColor;
+          ctx.fillRect(wx - 4, wy - 5, ww + 8, wh + 11);
+          bctx.fillStyle = '#e0e0e0';
+          bctx.fillRect(wx - 4, wy - 5, ww + 8, wh + 11);
+
+          // Vetro finestra con variazione realistica tra stanze
+          const seed = Math.random();
+          const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+          if (seed < 0.24) {
+            grad.addColorStop(0, '#8ba3b8');
+            grad.addColorStop(1, '#c8c0b0'); // Tenda chiara
+          } else if (seed < 0.68) {
+            grad.addColorStop(0, '#5a7894');
+            grad.addColorStop(0.55, '#7fa0bd'); // Riflesso cielo azzurro morbido
+            grad.addColorStop(1, '#4c6278');
+          } else {
+            grad.addColorStop(0, '#46586b');
+            grad.addColorStop(1, '#6a7580'); // Interno ombreggiato
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(wx, wy, ww, wh);
+
+          // Infissi centrali
+          ctx.fillStyle = '#e3e0d8';
+          ctx.fillRect(wx + ww * 0.5 - 2, wy, 4, wh);
+          ctx.fillRect(wx, wy + wh * 0.42, ww, 3);
+
+          // Davanzale in rilievo
+          ctx.fillStyle = trimColor;
+          ctx.fillRect(wx - 7, wy + wh, ww + 14, 7);
+
+          bctx.fillStyle = '#282828';
+          bctx.fillRect(wx, wy, ww, wh);
+        }
+      }
+
+      return {
+        map: finalizeTexture(cCol, 1, 1, true),
+        bumpMap: finalizeTexture(cBump, 1, 1, false)
+      };
+    }
+
+    // Piano terra commerciale (vetrine negozi, portoni, insegne sobrie) per l'Anello 1
+    function createStorefrontTextures() {
+      const w = 512, h = 256;
+      const cCol = document.createElement('canvas');
+      const cBump = document.createElement('canvas');
+      cCol.width = cBump.width = w;
+      cCol.height = cBump.height = h;
+      const ctx = cCol.getContext('2d');
+      const bctx = cBump.getContext('2d');
+
+      // Zoccolatura in pietra calda
+      ctx.fillStyle = '#9e998f';
+      ctx.fillRect(0, 0, w, h);
+      bctx.fillStyle = '#b4b4b4';
+      bctx.fillRect(0, 0, w, h);
+
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      // Cornicione marcapiano superiore del piano terra
+      ctx.fillStyle = '#d4cec2';
+      ctx.fillRect(0, 0, w, 18);
+      bctx.fillStyle = '#ececec';
+      bctx.fillRect(0, 0, w, 18);
+
+      // 3 campate negozio / portone
+      const bays = 3;
+      const bayW = w / bays;
+      const signColors = ['#4f6573', '#6b5344', '#556b58'];
+      for (let b = 0; b < bays; b++) {
+        const bx = b * bayW + 14;
+        const bw = bayW - 28;
+
+        // Insegna sobria sopra la vetrina
+        ctx.fillStyle = signColors[b % signColors.length];
+        ctx.fillRect(bx, 28, bw, 28);
+        ctx.fillStyle = '#ebe6da';
+        ctx.fillRect(bx + 18, 39, bw - 36, 6);
+
+        // Vetrina luminosa calda
+        const grad = ctx.createLinearGradient(bx, 66, bx, h - 16);
+        grad.addColorStop(0, '#5a7082');
+        grad.addColorStop(0.45, '#899ca8');
+        grad.addColorStop(1, '#c9b694');
+        ctx.fillStyle = grad;
+        ctx.fillRect(bx + 4, 66, bw - 8, h - 78);
+
+        // Telai scuri della vetrina e porta
+        ctx.strokeStyle = '#363a40';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(bx + 4, 66, bw - 8, h - 78);
+        ctx.beginPath();
+        ctx.moveTo(bx + bw * 0.66, 66);
+        ctx.lineTo(bx + bw * 0.66, h - 12);
+        ctx.stroke();
+
+        // Bump incassato per vetrina
+        bctx.fillStyle = '#2a2a2a';
+        bctx.fillRect(bx + 4, 66, bw - 8, h - 78);
+      }
+
+      return {
+        map: finalizeTexture(cCol, 1, 1, true),
+        bumpMap: finalizeTexture(cBump, 1, 1, false)
+      };
+    }
+
+    // Rete arancione da cantiere
+    function createOrangeFenceTexture() {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+
+      ctx.fillStyle = '#d15a24';
+      ctx.fillRect(0, 0, size, 12);
+      ctx.fillRect(0, size - 12, size, 12);
+
+      ctx.strokeStyle = '#d66028';
+      ctx.lineWidth = 4;
+      for (let i = -size; i < size * 2; i += 20) {
+        ctx.beginPath(); ctx.moveTo(i, 10); ctx.lineTo(i + size, size - 10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(i, size - 10); ctx.lineTo(i + size, 10); ctx.stroke();
+      }
+      return finalizeTexture(canvas, 13, 1, true);
+    }
+
+    // Adesivi ISO diegetici sui braccioli
+    function createJoystickStickerTexture(isLeft) {
+      const w = 256, h = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#252930';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#d49d2a';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+
+      ctx.strokeStyle = '#d49d2a';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 56); ctx.lineTo(w / 2, h - 56);
+      ctx.moveTo(56, h / 2); ctx.lineTo(w - 56, h / 2);
+      ctx.stroke();
+
+      const drawArrow = (x, y, dx, dy) => {
+        ctx.fillStyle = '#d49d2a';
+        ctx.beginPath();
+        ctx.moveTo(x + dx * 14, y + dy * 14);
+        ctx.lineTo(x - dy * 10, y + dx * 10);
+        ctx.lineTo(x + dy * 10, y - dx * 10);
+        ctx.closePath();
+        ctx.fill();
+      };
+      drawArrow(w / 2, 56, 0, -1);
+      drawArrow(w / 2, h - 56, 0, 1);
+      drawArrow(56, h / 2, -1, 0);
+      drawArrow(w - 56, h / 2, 1, 0);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f3f4f6';
+      ctx.font = 'bold 21px sans-serif';
+      if (isLeft) {
+        ctx.fillText('AVAMBR. +', w / 2, 28);
+        ctx.fillText('AVAMBR. -', w / 2, h - 28);
+        ctx.fillText('SX', 28, h / 2);
+        ctx.fillText('DX', w - 28, h / 2);
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText('TORRETTA', w / 2, h / 2 - 22);
+        ctx.fillStyle = '#7bd18b';
+        ctx.fillText('TRG=CING.SX', w / 2, h / 2 + 24);
+      } else {
+        ctx.fillText('GIU BRACCIO', w / 2, 28);
+        ctx.fillText('SU BRACCIO', w / 2, h - 28);
+        ctx.fillText('SCAVA', 38, h / 2 - 18);
+        ctx.fillText('APRI', w - 34, h / 2 - 18);
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText('BENNA', w / 2, h / 2 - 22);
+        ctx.fillStyle = '#7bd18b';
+        ctx.fillText('TRG=CING.DX', w / 2, h / 2 + 24);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAniso;
+      return tex;
+    }
+
+    // Cartello cantiere
+    function createSiteSignTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#d9a42e';
+      ctx.fillRect(0, 0, 256, 160);
+      ctx.strokeStyle = '#202226';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 240, 144);
+      ctx.fillStyle = '#1b1d20';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LAVORI IN', 128, 66);
+      ctx.fillText('CORSO', 128, 102);
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('AREA SCAVO ATTIVA', 128, 134);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // Helper per unire centinaia di BoxGeometry di palazzi mantenendo UV proporzionate 1:1 (1 draw call per materiale!)
+    function createTiledBoxGeo(w, h, d, cx, cy, cz, tileW = 10.5, tileH = 12.2, ry = 0) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const uv = geo.attributes.uv;
+      const repXSide = Math.max(1, Math.round(d / tileW));
+      const repZSide = Math.max(1, Math.round(w / tileW));
+      const repY = Math.max(1, Math.round(h / tileH));
+
+      // BoxGeometry vertex layout: 0..3 (+X), 4..7 (-X), 8..11 (+Y), 12..15 (-Y), 16..19 (+Z), 20..23 (-Z)
+      for (let i = 0; i < 8; i++) {
+        uv.setXY(i, uv.getX(i) * repXSide, uv.getY(i) * repY);
+      }
+      for (let i = 16; i < 24; i++) {
+        uv.setXY(i, uv.getX(i) * repZSide, uv.getY(i) * repY);
+      }
+      if (ry !== 0) geo.rotateY(ry);
+      geo.translate(cx, cy, cz);
+      return geo;
+    }
+
+    function mergeIndexedGeometries(geos) {
+      let totalVerts = 0;
+      let totalIndices = 0;
+      for (const g of geos) {
+        totalVerts += g.attributes.position.count;
+        totalIndices += g.index ? g.index.count : g.attributes.position.count;
+      }
+
+      const positions = new Float32Array(totalVerts * 3);
+      const normals = new Float32Array(totalVerts * 3);
+      const uvs = new Float32Array(totalVerts * 2);
+      const indices = new Uint32Array(totalIndices);
+
+      let vOffset = 0;
+      let iOffset = 0;
+      for (const g of geos) {
+        const pos = g.attributes.position.array;
+        const nor = g.attributes.normal.array;
+        const uv = g.attributes.uv.array;
+        const count = g.attributes.position.count;
+
+        positions.set(pos, vOffset * 3);
+        normals.set(nor, vOffset * 3);
+        uvs.set(uv, vOffset * 2);
+
+        if (g.index) {
+          const idxArr = g.index.array;
+          for (let k = 0; k < idxArr.length; k++) {
+            indices[iOffset + k] = idxArr[k] + vOffset;
+          }
+          iOffset += idxArr.length;
+        } else {
+          for (let k = 0; k < count; k++) {
+            indices[iOffset + k] = vOffset + k;
+          }
+          iOffset += count;
+        }
+        vOffset += count;
+        g.dispose();
+      }
+
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      merged.setIndex(new THREE.BufferAttribute(indices, 1));
+      return merged;
+    }
+
+    // =========================================================================
+    // 4. INIZIALIZZAZIONE SCENA, RENDERER WEBXR, CIELO, FOSCHIA E LUCI DIURNE
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    // Lieve foschia atmosferica azzurro chiaro (70m -> 185m) che fonde i grattacieli lontani nel cielo
+    scene.fog = new THREE.Fog(0xbad6ee, 70, 185);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 320);
+
+    // AudioListener agganciato alla camera per spazializzazione VR & PC
+    const audioListener = new THREE.AudioListener();
+    camera.add(audioListener);
+    const audioEngine = new ProceduralAudioEngine(audioListener);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+    // Bottone WebXR ufficiale per Meta Quest 2
+    const vrButton = VRButton.createButton(renderer);
+    document.body.appendChild(vrButton);
+
+    // --- Skydome azzurro procedurale con sfumatura naturale dall'orizzonte allo zenit ---
+    const sunDirection = new THREE.Vector3(0.46, 0.78, 0.42).normalize();
+    const skyGeo = new THREE.SphereGeometry(245, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        topColor: { value: new THREE.Color('#397dc7') },
+        midColor: { value: new THREE.Color('#74b1e6') },
+        horizonColor: { value: new THREE.Color('#bad6ee') },
+        sunDir: { value: sunDirection }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 horizonColor;
+        uniform vec3 sunDir;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = clamp(dir.y, 0.0, 1.0);
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.30, h));
+          col = mix(col, topColor, smoothstep(0.26, 0.86, h));
+          float sunAmt = max(dot(dir, sunDir), 0.0);
+          col += vec3(1.0, 0.96, 0.85) * pow(sunAmt, 64.0) * 0.42;
+          col += vec3(1.0, 0.97, 0.90) * pow(sunAmt, 8.0) * 0.11;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+    // --- Nuvole morbide e sparse in movimento lento (InstancedMesh) ---
+    const cloudPuffGeo = new THREE.IcosahedronGeometry(1, 2);
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xf7f8f5, fog: false });
+    const cloudClusters = [];
+    const numClouds = 20;
+    const totalPuffs = numClouds * 6;
+    const cloudInst = new THREE.InstancedMesh(cloudPuffGeo, cloudMat, totalPuffs);
+    cloudInst.frustumCulled = false;
+    let puffIdx = 0;
+    for (let c = 0; c < numClouds; c++) {
+      const cx = (cityRand() - 0.5) * 260;
+      const cy = 62 + cityRand() * 34;
+      const cz = (cityRand() - 0.5) * 260;
+      const speed = 0.45 + cityRand() * 0.55;
+      const puffs = [];
+      for (let p = 0; p < 6; p++) {
+        puffs.push({
+          idx: puffIdx++,
+          ox: (p - 2.5) * (3.2 + cityRand() * 1.8),
+          oy: (cityRand() - 0.3) * 2.1,
+          oz: (cityRand() - 0.5) * 4.6,
+          sx: 4.5 + cityRand() * 3.6,
+          sy: 2.1 + cityRand() * 1.6,
+          sz: 3.6 + cityRand() * 3.1
+        });
+      }
+      cloudClusters.push({ x: cx, y: cy, z: cz, speed, puffs });
+    }
+    scene.add(cloudInst);
+
+    const dummyCloud = new THREE.Object3D();
+    function updateClouds(dt) {
+      for (const cl of cloudClusters) {
+        cl.x += cl.speed * dt;
+        if (cl.x > 140) cl.x = -140;
+        for (const pf of cl.puffs) {
+          dummyCloud.position.set(cl.x + pf.ox, cl.y + pf.oy, cl.z + pf.oz);
+          dummyCloud.scale.set(pf.sx, pf.sy, pf.sz);
+          dummyCloud.updateMatrix();
+          cloudInst.setMatrixAt(pf.idx, dummyCloud.matrix);
+        }
+      }
+      cloudInst.instanceMatrix.needsUpdate = true;
+    }
+    updateClouds(0);
+
+    // --- Illuminazione diurna calda e bilanciata (tutti i lati dei palazzi ben illuminati) ---
+    const hemiLight = new THREE.HemisphereLight(0xc2dff9, 0xa89276, 1.02);
+    hemiLight.position.set(0, 60, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.05);
+    sunLight.position.copy(sunDirection).multiplyScalar(32);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 3072;
+    sunLight.shadow.mapSize.height = 3072;
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 75;
+    // Ombre nitide concentrate sull'area di scavo allargata (~[-24, 24])
+    const shadowBound = 24.0;
+    sunLight.shadow.camera.left = -shadowBound;
+    sunLight.shadow.camera.right = shadowBound;
+    sunLight.shadow.camera.top = shadowBound;
+    sunLight.shadow.camera.bottom = -shadowBound;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.02;
+    scene.add(sunLight);
+
+    // Luce di rimbalzo opposta così anche i palazzi rivolti a nord/ovest non risultano mai neri
+    const fillLight = new THREE.DirectionalLight(0xd2e6fa, 0.55);
+    fillLight.position.set(-24, 18, -22);
+    scene.add(fillLight);
+
+    // =========================================================================
+    // 5. CITTA' DENSA A 360° (3 ANELLI CONCENTRICI) + CANTIERE URBANO
+    // =========================================================================
+    const SITE_CX = 0;
+    const SITE_CZ = -2.0;
+
+    // Area di lavoro allargata: cantiere 26x26 m (prima 16x16). Strade, alberi, lampioni,
+    // auto e palazzi dell'anello 1 vengono spostati verso l'esterno di OUT metri per fare spazio.
+    const OUT = 4.0;
+    function pushOut(x, z) {
+      const dz = z - SITE_CZ;
+      return [
+        Math.abs(x) > 15.5 ? x + Math.sign(x) * OUT : x,
+        Math.abs(dz) > 13.5 ? z + Math.sign(dz) * OUT : z
+      ];
+    }
+
+    const soilTex = createSoilTextures(5);
+    const soilSiteTex = createSoilTextures(15);
+    const soilPitTex = createSoilTextures(11);
+    const asphaltTex = createAsphaltTextures(34);
+    const sidewalkTex = createSidewalkTextures(18, 18);
+    const yellowMetalTex = createPaintedMetalTextures('#c99426', 'rgba(85,58,12,0.14)', 'rgba(245,220,150,0.12)', 2);
+    const darkMetalTex = createPaintedMetalTextures('#383d44', 'rgba(15,18,22,0.18)', 'rgba(140,145,155,0.08)', 2);
+    const dumpsterTex = createPaintedMetalTextures('#3d5a73', 'rgba(20,32,44,0.2)', 'rgba(170,190,210,0.1)', 2);
+    const trackTexLeft = createTrackRubberTextures(7);
+    const trackTexRight = createTrackRubberTextures(7);
+
+    // Materiali opachi anti-affaticamento (roughness 0.78–0.94)
+    const matDirt = new THREE.MeshStandardMaterial({
+      map: soilTex.map,
+      bumpMap: soilTex.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+
+    const matSiteGround = new THREE.MeshStandardMaterial({
+      map: soilSiteTex.map,
+      bumpMap: soilSiteTex.bumpMap,
+      bumpScale: 0.03,
+      color: 0xd4c8b8,
+      roughness: 0.92,
+      metalness: 0.02
+    });
+
+    const matAsphalt = new THREE.MeshStandardMaterial({
+      map: asphaltTex.map,
+      bumpMap: asphaltTex.bumpMap,
+      bumpScale: 0.025,
+      roughness: 0.90,
+      metalness: 0.03
+    });
+
+    const matSidewalk = new THREE.MeshStandardMaterial({
+      map: sidewalkTex.map,
+      bumpMap: sidewalkTex.bumpMap,
+      bumpScale: 0.02,
+      roughness: 0.88,
+      metalness: 0.02
+    });
+
+    // Suolo urbano esteso (280x280m) per zero vuoto stradale all'orizzonte
+    const cityRoad = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), matAsphalt);
+    cityRoad.rotation.x = -Math.PI / 2;
+    cityRoad.position.set(SITE_CX, -0.04, SITE_CZ);
+    cityRoad.receiveShadow = true;
+    scene.add(cityRoad);
+
+    // Isolato rialzato con marciapiede attorno al cantiere (20x20m)
+    const siteSidewalk = new THREE.Mesh(new THREE.BoxGeometry(28, 0.10, 28), matSidewalk);
+    siteSidewalk.position.set(SITE_CX, -0.05, SITE_CZ);
+    siteSidewalk.receiveShadow = true;
+    scene.add(siteSidewalk);
+
+    // Segnaletica stradale attorno a tutti e 4 i lati del cantiere (InstancedMesh)
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xdedcd4, roughness: 0.88 });
+    const dashGeos = [];
+    for (let i = -54; i <= 54; i += 6) {
+      if (Math.abs(i) > 10) {
+        // Strada Nord (z = -16) e Strada Sud dietro escavatore (z = +12)
+        dashGeos.push(createTiledBoxGeo(3.0, 0.012, 0.16, i, -0.032, -20.0));
+        dashGeos.push(createTiledBoxGeo(3.0, 0.012, 0.16, i, -0.032, 16.0));
+        // Strada Ovest (x = -18) e Strada Est (x = +18)
+        dashGeos.push(createTiledBoxGeo(0.16, 0.012, 3.0, -18.0, -0.032, i + SITE_CZ));
+        dashGeos.push(createTiledBoxGeo(0.16, 0.012, 3.0, 18.0, -0.032, i + SITE_CZ));
+      }
+    }
+    // Strisce pedonali su tutti e 4 i lati
+    for (let s = -4; s <= 4; s++) {
+      dashGeos.push(createTiledBoxGeo(0.55, 0.012, 2.8, s * 1.15, -0.03, -18.0));
+      dashGeos.push(createTiledBoxGeo(0.55, 0.012, 2.8, s * 1.15, -0.03, 14.0));
+      dashGeos.push(createTiledBoxGeo(2.8, 0.012, 0.55, -16.0, -0.03, SITE_CZ + s * 1.15));
+      dashGeos.push(createTiledBoxGeo(2.8, 0.012, 0.55, 16.0, -0.03, SITE_CZ + s * 1.15));
+    }
+    const mergedStripes = new THREE.Mesh(mergeIndexedGeometries(dashGeos), stripeMat);
+    scene.add(mergedStripes);
+
+    // Area interna cantiere in terra battuta (26.4x26.4m)
+    const sitePad = new THREE.Mesh(new THREE.PlaneGeometry(26.4, 26.4), matSiteGround);
+    sitePad.rotation.x = -Math.PI / 2;
+    sitePad.position.set(SITE_CX, 0.002, SITE_CZ);
+    sitePad.receiveShadow = true;
+    scene.add(sitePad);
+
+    // --- PALETTE FACCIATE NATURALI ANTI-AFFATICAMENTO (5 STILI + VETRINE NEGOZI) ---
+    const facadePresets = [
+      createBuildingFacadeTextures('#cbb38d', '#e4dccb', '#5d6b5e', 'plaster'), // 0: Ocra tenue + persiane verde bosco
+      createBuildingFacadeTextures('#b87c64', '#e0d3c4', '#4d5760', 'brick'),   // 1: Mattone desaturato
+      createBuildingFacadeTextures('#d6cfc0', '#ece8de', '#6f6457', 'plaster'), // 2: Beige sabbia caldo
+      createBuildingFacadeTextures('#a8acad', '#d2d5d6', null, 'stone'),        // 3: Grigio caldo urbano
+      createBuildingFacadeTextures('#a6b29f', '#e5e2d7', '#615a50', 'plaster')  // 4: Verde salvia tenue
+    ];
+
+    const buildingMaterials = facadePresets.map((f) => new THREE.MeshStandardMaterial({
+      map: f.map,
+      bumpMap: f.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.84,
+      metalness: 0.04
+    }));
+
+    const storefrontTex = createStorefrontTextures();
+    const matStorefront = new THREE.MeshStandardMaterial({
+      map: storefrontTex.map,
+      bumpMap: storefrontTex.bumpMap,
+      bumpScale: 0.035,
+      roughness: 0.80,
+      metalness: 0.06
+    });
+
+    const matTrim = new THREE.MeshStandardMaterial({ color: 0xd9d4c9, roughness: 0.86 });
+    const matRoof = new THREE.MeshStandardMaterial({ color: 0x8a857e, roughness: 0.90 });
+    const matBalconyRail = new THREE.MeshStandardMaterial({ color: 0x45494e, roughness: 0.80, metalness: 0.35 });
+    const matAwningA = new THREE.MeshStandardMaterial({ color: 0x8f5246, roughness: 0.88 });
+    const matAwningB = new THREE.MeshStandardMaterial({ color: 0x4a6959, roughness: 0.88 });
+
+    // Raccolta geometrie per batching (pochi draw call totali per 72-90 FPS su Quest 2!)
+    const wallBuckets = [[], [], [], [], []];
+    const storefrontGeos = [];
+    const trimGeos = [];
+    const roofGeos = [];
+    const railGeos = [];
+    const awningAGeos = [];
+    const awningBGeos = [];
+    const blockSidewalkGeos = [];
+
+    /**
+     * Registra un palazzo nei bucket di batching.
+     * - ring 1: piano terra negozi/vetrine + tendoni + balconi + cornicioni + parapetti tetto + volumi tecnici.
+     * - ring 2 / ring 3: facciate complete con cornicioni, parapetti e volumi tecnici/setback.
+     */
+    function pushBuilding(x, z, w, d, h, matIdx, ring = 1, ry = 0, frontFaceDir = null) {
+      const idx = ((matIdx % 5) + 5) % 5;
+      const groundH = ring === 1 ? 3.7 : 0;
+      const upperH = h - groundH;
+
+      // Piano terra commerciale (vetrine) sull'Anello 1
+      if (ring === 1) {
+        storefrontGeos.push(createTiledBoxGeo(w + 0.08, groundH, d + 0.08, x, groundH * 0.5 - 0.04, z, 9.6, groundH, ry));
+        // Marciapiede sotto l'isolato
+        blockSidewalkGeos.push(createTiledBoxGeo(w + 2.6, 0.12, d + 2.6, x, 0.01, z, 4, 4, ry));
+      }
+
+      // Corpo principale dei piani superiori
+      wallBuckets[idx].push(createTiledBoxGeo(w, upperH, d, x, groundH + upperH * 0.5 - 0.04, z, 10.6, 12.4, ry));
+
+      // Cornicione e parapetto sul tetto
+      trimGeos.push(createTiledBoxGeo(w + 0.48, 0.42, d + 0.48, x, h - 0.16, z, 8, 2, ry));
+      roofGeos.push(createTiledBoxGeo(w - 0.25, 0.34, d - 0.25, x, h + 0.16, z, 8, 2, ry));
+
+      // Volume tecnico o torrino sul tetto (varia la silhouette urbana)
+      if (w >= 9 && (ring !== 1 || cityRand() > 0.25)) {
+        const tw = w * (0.28 + cityRand() * 0.22);
+        const td = d * (0.28 + cityRand() * 0.22);
+        const th = ring === 3 ? (3.0 + cityRand() * 5.2) : (1.5 + cityRand() * 2.1);
+        const ox = (cityRand() - 0.5) * (w - tw) * 0.4;
+        const oz = (cityRand() - 0.5) * (d - td) * 0.4;
+        roofGeos.push(createTiledBoxGeo(tw, th, td, x + ox, h + th * 0.5 + 0.15, z + oz, 6, 6, ry));
+      }
+
+      // Dettagli architettonici di facciata sull'Anello 1 (balconi + tendoni negozi verso il cantiere)
+      if (ring === 1 && frontFaceDir) {
+        const floors = Math.floor(upperH / 3.1);
+        const isZFace = frontFaceDir === 'N' || frontFaceDir === 'S';
+        const sign = (frontFaceDir === 'S' || frontFaceDir === 'E') ? 1 : -1;
+        const faceSpan = isZFace ? w : d;
+        const halfThick = (isZFace ? d : w) * 0.5;
+        const numBays = Math.max(2, Math.floor(faceSpan / 3.6));
+
+        // Tendoni sopra le vetrine del piano terra
+        const awnBucket = (idx % 2 === 0) ? awningAGeos : awningBGeos;
+        for (let b = 0; b < numBays; b++) {
+          const offset = -faceSpan * 0.5 + (b + 0.5) * (faceSpan / numBays);
+          const awLen = (faceSpan / numBays) * 0.72;
+          if (isZFace) {
+            awnBucket.push(createTiledBoxGeo(awLen, 0.24, 0.95, x + offset, groundH - 0.35, z + sign * (halfThick + 0.45)));
+          } else {
+            awnBucket.push(createTiledBoxGeo(0.95, 0.24, awLen, x + sign * (halfThick + 0.45), groundH - 0.35, z + offset));
+          }
+        }
+
+        // Balconi ai piani intermedi (alternati per ritmo realistico)
+        for (let fl = 0; fl < Math.min(floors, 5); fl++) {
+          const by = groundH + fl * 3.1 + 0.32;
+          for (let b = 0; b < numBays; b++) {
+            if ((fl + b) % 2 !== 0 && numBays > 2) continue;
+            const offset = -faceSpan * 0.5 + (b + 0.5) * (faceSpan / numBays);
+            const bLen = Math.min(2.5, (faceSpan / numBays) * 0.72);
+            if (isZFace) {
+              const bz = z + sign * (halfThick + 0.48);
+              trimGeos.push(createTiledBoxGeo(bLen, 0.16, 0.96, x + offset, by, bz));
+              railGeos.push(createTiledBoxGeo(bLen, 0.88, 0.06, x + offset, by + 0.50, bz + sign * 0.44));
+              railGeos.push(createTiledBoxGeo(0.06, 0.88, 0.92, x + offset - bLen * 0.5 + 0.03, by + 0.50, bz));
+              railGeos.push(createTiledBoxGeo(0.06, 0.88, 0.92, x + offset + bLen * 0.5 - 0.03, by + 0.50, bz));
+            } else {
+              const bx = x + sign * (halfThick + 0.48);
+              trimGeos.push(createTiledBoxGeo(0.96, 0.16, bLen, bx, by, z + offset));
+              railGeos.push(createTiledBoxGeo(0.06, 0.88, bLen, bx + sign * 0.44, by + 0.50, z + offset));
+              railGeos.push(createTiledBoxGeo(0.92, 0.88, 0.06, bx, by + 0.50, z + offset - bLen * 0.5 + 0.03));
+              railGeos.push(createTiledBoxGeo(0.92, 0.88, 0.06, bx, by + 0.50, z + offset + bLen * 0.5 - 0.03));
+            }
+          }
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ANELLO 1 (distanza ~17–30 m): Palazzi dettagliati 4–8 piani su tutti e 4 i lati
+    // -------------------------------------------------------------------------
+    const ring1Specs = [
+      // Lato NORD (-Z, davanti allo scavo — facciate rivolte a 'S' verso il cantiere)
+      [-25.5, -25.5, 11.2, 10.6, 18.5, 0, 'S'],
+      [-14.0, -25.5, 11.4, 10.8, 22.8, 4, 'S'],
+      [-2.2,  -25.5, 11.8, 10.6, 25.4, 1, 'S'],
+      [9.8,   -25.5, 11.6, 10.6, 17.6, 2, 'S'],
+      [21.6,  -25.5, 11.6, 10.8, 23.2, 3, 'S'],
+      [33.2,  -25.5, 11.2, 10.6, 19.4, 0, 'S'],
+
+      // Lato SUD (+Z, DIETRO L'ESCAVATORE — denso e continuo, facciate rivolte a 'N')
+      [-25.5, 21.5, 11.2, 10.6, 20.6, 3, 'N'],
+      [-14.0, 21.5, 11.4, 10.8, 24.4, 2, 'N'],
+      [-2.2,  21.5, 11.8, 10.6, 22.2, 0, 'N'],
+      [9.8,   21.5, 11.6, 10.6, 18.8, 1, 'N'],
+      [21.6,  21.5, 11.6, 10.8, 25.2, 4, 'N'],
+      [33.2,  21.5, 11.2, 10.6, 21.0, 2, 'N'],
+
+      // Lato OVEST (-X, sinistra — facciate rivolte a 'E' verso il cantiere)
+      [-23.8, -12.6, 10.8, 11.2, 21.6, 3, 'E'],
+      [-23.8, -1.2,  10.8, 11.2, 16.8, 1, 'E'],
+      [-23.8, 10.2,  10.8, 11.0, 24.8, 4, 'E'],
+
+      // Lato EST (+X, destra dietro al cassone — facciate rivolte a 'W' verso il cantiere)
+      [23.8, -12.6, 10.8, 11.2, 17.4, 4, 'W'],
+      [23.8, -1.2,  10.8, 11.2, 23.6, 0, 'W'],
+      [23.8, 10.2,  10.8, 11.0, 19.6, 2, 'W']
+    ];
+    for (const [x, z, w, d, h, m, face] of ring1Specs) {
+      // Allontana l'anello 1 in base al lato per ospitare il cantiere più grande
+      const ox = face === 'E' ? -OUT : face === 'W' ? OUT : 0;
+      const oz = face === 'S' ? -OUT : face === 'N' ? OUT : 0;
+      pushBuilding(x + ox, z + oz, w, d, h, m, 1, 0, face);
+    }
+
+    // -------------------------------------------------------------------------
+    // ANELLO 2 (distanza ~32–60 m): Fitta fascia sfalsata da 7–14 piani
+    // Chiude completamente ogni incrocio stradale e ogni varco dell'Anello 1 (soprattutto dietro!)
+    // -------------------------------------------------------------------------
+    // 1) Tappi dedicati in fondo a ciascuna delle 4 strade e ai 4 incroci d'angolo
+    const ring2RoadClosers = [
+      // Dietro l'escavatore (+Z, Sud) — 2 file sfalsate per zero spiragli!
+      [-28, 37, 15, 12, 31, 1], [-12, 38, 16, 12, 38, 4], [4, 37, 15, 12, 34, 3], [20, 38, 16, 12, 40, 0], [36, 37, 15, 12, 32, 2],
+      [-20, 50, 17, 13, 42, 0], [-2, 51, 18, 13, 36, 2], [16, 50, 17, 13, 44, 1], [33, 51, 16, 13, 39, 4],
+      // Davanti allo scavo (-Z, Nord)
+      [-32, -41, 15, 12, 34, 2], [-16, -42, 16, 12, 40, 3], [0, -41, 16, 12, 36, 0], [16, -42, 16, 12, 42, 4], [32, -41, 15, 12, 35, 1],
+      [-24, -54, 17, 13, 43, 1], [-6, -55, 18, 13, 38, 4], [12, -54, 17, 13, 44, 2], [29, -55, 16, 13, 37, 3],
+      // Lato Ovest (-X) chiudendo gli assi stradali Ovest-Nord e Ovest-Sud
+      [-40, -24, 14, 15, 32, 4], [-41, -8, 14, 15, 38, 0], [-40, 8, 14, 15, 35, 2], [-41, 24, 14, 15, 41, 1],
+      [-54, -17, 15, 16, 42, 3], [-54, 0, 15, 16, 37, 1], [-54, 17, 15, 16, 44, 0],
+      // Lato Est (+X) chiudendo gli assi stradali Est-Nord e Est-Sud
+      [40, -24, 14, 15, 36, 2], [41, -8, 14, 15, 33, 1], [40, 8, 14, 15, 40, 3], [41, 24, 14, 15, 37, 4],
+      [54, -17, 15, 16, 41, 0], [54, 0, 15, 16, 43, 2], [54, 17, 15, 16, 38, 1],
+      // Diagonali d'angolo (chiudono gli incroci a 45° NW, NE, SW, SE)
+      [-40, -39, 14, 14, 34, 3], [40, -39, 14, 14, 36, 0], [-40, 36, 14, 14, 39, 4], [40, 36, 14, 14, 35, 2]
+    ];
+    for (const [x, z, w, d, h, m] of ring2RoadClosers) {
+      pushBuilding(x, z, w, d, h, m, 2, 0, null);
+    }
+
+    // -------------------------------------------------------------------------
+    // ANELLO 3 (distanza ~64–115 m): Skyline continuo a 360° da 12–24 piani
+    // Due corone sfalsate con copertura angolare >140% -> IMPOSSIBILE vedere il vuoto!
+    // -------------------------------------------------------------------------
+    const tier3ACount = 36;
+    for (let i = 0; i < tier3ACount; i++) {
+      const angle = (i / tier3ACount) * Math.PI * 2;
+      const radius = 69 + (i % 3) * 4.5 + cityRand() * 3.5;
+      const bx = SITE_CX + Math.cos(angle) * radius;
+      const bz = SITE_CZ + Math.sin(angle) * radius;
+      const bw = 17 + cityRand() * 6;
+      const bd = 14 + cityRand() * 5;
+      const bh = 40 + cityRand() * 24; // 12–19 piani
+      // Orientati tangenzialmente al cerchio per massimizzare la barriera visiva continua
+      pushBuilding(bx, bz, bw, bd, bh, i + Math.floor(cityRand() * 2), 3, -angle + Math.PI * 0.5, null);
+    }
+
+    const tier3BCount = 42;
+    for (let i = 0; i < tier3BCount; i++) {
+      const angle = ((i + 0.5) / tier3BCount) * Math.PI * 2;
+      const radius = 92 + (i % 3) * 7.5 + cityRand() * 5.0;
+      const bx = SITE_CX + Math.cos(angle) * radius;
+      const bz = SITE_CZ + Math.sin(angle) * radius;
+      const bw = 20 + cityRand() * 7;
+      const bd = 16 + cityRand() * 6;
+      const bh = 52 + cityRand() * 28; // 16–24 piani (grattacieli di sfondo)
+      pushBuilding(bx, bz, bw, bd, bh, (i * 2 + 1) % 5, 3, -angle + Math.PI * 0.5, null);
+    }
+
+    // Genera le mesh unite della città (~11 draw calls in tutto per oltre 130 edifici dettagliati!)
+    const cityGroup = new THREE.Group();
+    wallBuckets.forEach((geos, idx) => {
+      if (geos.length > 0) {
+        cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(geos), buildingMaterials[idx]));
+      }
+    });
+    if (storefrontGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(storefrontGeos), matStorefront));
+    if (trimGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(trimGeos), matTrim));
+    if (roofGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(roofGeos), matRoof));
+    if (railGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(railGeos), matBalconyRail));
+    if (awningAGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(awningAGeos), matAwningA));
+    if (awningBGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(awningBGeos), matAwningB));
+    if (blockSidewalkGeos.length) cityGroup.add(new THREE.Mesh(mergeIndexedGeometries(blockSidewalkGeos), matSidewalk));
+    scene.add(cityGroup);
+
+    // --- ALBERI URBANI, LAMPIONI E AUTO PARCHEGGIATE LUNGO LE STRADE (INSTANCEDMESH) ---
+    const tmpObj = new THREE.Object3D();
+
+    const treePositions = [
+      // Lungo marciapiedi Nord e Sud
+      [-17, -19.5], [-10, -19.5], [10, -19.5], [17, -19.5], [25, -19.5], [-25, -19.5],
+      [-17, 15.5], [-9, 15.5], [0, 15.5], [9, 15.5], [17, 15.5], [-25, 15.5], [25, 15.5],
+      // Lungo marciapiedi Est e Ovest
+      [18.2, -13], [18.2, -4], [18.2, 5], [18.2, 13],
+      [-18.2, -13], [-18.2, -4], [-18.2, 5], [-18.2, 13],
+      // Viali secondari in lontananza
+      [-14, -32], [14, -32], [-14, 29], [14, 29], [-32, -14], [-32, 10], [32, -14], [32, 10]
+    ].map(([x, z]) => pushOut(x, z));
+    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.21, 2.5, 7);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x695440, roughness: 0.94 });
+    const canopyGeo = new THREE.IcosahedronGeometry(1.4, 1);
+    const canopyMat = new THREE.MeshStandardMaterial({ color: 0x5c7d4d, roughness: 0.90 });
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePositions.length);
+    const canopyInst = new THREE.InstancedMesh(canopyGeo, canopyMat, treePositions.length);
+    treePositions.forEach(([tx, tz], i) => {
+      tmpObj.rotation.set(0, 0, 0);
+      tmpObj.position.set(tx, 1.25, tz);
+      tmpObj.scale.set(1, 1, 1);
+      tmpObj.updateMatrix();
+      trunkInst.setMatrixAt(i, tmpObj.matrix);
+
+      tmpObj.position.set(tx, 3.1, tz);
+      const s = 0.85 + (i % 3) * 0.16;
+      tmpObj.scale.set(s, s * 1.15, s);
+      tmpObj.updateMatrix();
+      canopyInst.setMatrixAt(i, tmpObj.matrix);
+    });
+    scene.add(trunkInst, canopyInst);
+
+    // Lampioni stradali (InstancedMesh)
+    const lampSpecs = [
+      [-14.6, -16.7, 0], [14.6, -16.7, 0], [-14.6, 12.7, Math.PI], [14.6, 12.7, Math.PI],
+      [-18.6, -18.5, Math.PI / 2], [18.6, -18.5, -Math.PI / 2], [-18.6, 14.5, Math.PI / 2], [18.6, 14.5, -Math.PI / 2],
+      [0, -19.2, 0], [0, 15.2, Math.PI], [-18.4, -2, Math.PI / 2], [18.4, -2, -Math.PI / 2]
+    ].map((sp, i) => i < 4 ? sp : [...pushOut(sp[0], sp[1]), sp[2]]);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x454a50, roughness: 0.72, metalness: 0.45 });
+    const bulbMat = new THREE.MeshStandardMaterial({ color: 0xeeeadd, roughness: 0.45 });
+    const lampPoleInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.065, 0.10, 5.4, 8), poleMat, lampSpecs.length);
+    const lampHeadInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.14, 0.24), bulbMat, lampSpecs.length);
+    lampSpecs.forEach(([lx, lz, ry], i) => {
+      tmpObj.rotation.set(0, ry, 0);
+      tmpObj.scale.set(1, 1, 1);
+      tmpObj.position.set(lx, 2.7, lz); tmpObj.updateMatrix(); lampPoleInst.setMatrixAt(i, tmpObj.matrix);
+      tmpObj.position.set(lx + Math.sin(ry) * 0.4, 5.35, lz + Math.cos(ry) * 0.4); tmpObj.updateMatrix(); lampHeadInst.setMatrixAt(i, tmpObj.matrix);
+    });
+    scene.add(lampPoleInst, lampHeadInst);
+
+    // Auto urbane parcheggiate lungo i marciapiedi circostanti (InstancedMesh con colori sobri)
+    const parkedCars = [
+      // Strada Nord
+      [-6.5, -18.3, Math.PI / 2], [4.5, -18.3, Math.PI / 2], [14.5, -18.3, Math.PI / 2], [-20.0, -18.3, Math.PI / 2],
+      // Strada Sud (dietro l'escavatore!)
+      [-12.0, 14.1, -Math.PI / 2], [-3.8, 14.1, -Math.PI / 2], [5.8, 14.1, -Math.PI / 2], [15.0, 14.1, -Math.PI / 2],
+      // Strada Ovest
+      [-16.4, -9.5, 0], [-16.4, -1.5, 0], [-16.4, 6.5, 0],
+      // Strada Est
+      [16.4, -9.0, Math.PI], [16.4, -0.5, Math.PI], [16.4, 7.2, Math.PI]
+    ].map(([x, z, r]) => [...pushOut(x, z), r]);
+    const carBodyGeo = new THREE.BoxGeometry(1.72, 0.64, 4.05);
+    const carCabinGeo = new THREE.BoxGeometry(1.48, 0.56, 2.05);
+    const carWheelGeo = new THREE.CylinderGeometry(0.30, 0.30, 0.22, 10);
+    carWheelGeo.rotateZ(Math.PI / 2);
+
+    const carBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.25 });
+    const carCabinMat = new THREE.MeshStandardMaterial({ color: 0x3b4856, roughness: 0.45, metalness: 0.2 });
+    const carWheelMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.90 });
+
+    const carBodyInst = new THREE.InstancedMesh(carBodyGeo, carBodyMat, parkedCars.length);
+    const carCabinInst = new THREE.InstancedMesh(carCabinGeo, carCabinMat, parkedCars.length);
+    const carWheelInst = new THREE.InstancedMesh(carWheelGeo, carWheelMat, parkedCars.length * 4);
+    const carPalette = [0x8d959c, 0x4c6075, 0x87524b, 0x627364, 0xb8b0a0, 0x45494f, 0x9c886a];
+    const tmpColor = new THREE.Color();
+    const wheelOffsets = [[-0.84, 0.30, 1.24], [0.84, 0.30, 1.24], [-0.84, 0.30, -1.24], [0.84, 0.30, -1.24]];
+
+    parkedCars.forEach(([cx, cz, ry], i) => {
+      tmpObj.rotation.set(0, ry, 0);
+      tmpObj.scale.set(1, 1, 1);
+      tmpObj.position.set(cx, 0.58, cz);
+      tmpObj.updateMatrix();
+      carBodyInst.setMatrixAt(i, tmpObj.matrix);
+      tmpColor.setHex(carPalette[i % carPalette.length]);
+      carBodyInst.setColorAt(i, tmpColor);
+
+      tmpObj.position.set(cx - Math.sin(ry) * 0.18, 1.15, cz - Math.cos(ry) * 0.18);
+      tmpObj.updateMatrix();
+      carCabinInst.setMatrixAt(i, tmpObj.matrix);
+
+      wheelOffsets.forEach(([wx, wy, wz], wIdx) => {
+        const rx = wx * Math.cos(ry) + wz * Math.sin(ry);
+        const rz = -wx * Math.sin(ry) + wz * Math.cos(ry);
+        tmpObj.position.set(cx + rx, wy, cz + rz);
+        tmpObj.updateMatrix();
+        carWheelInst.setMatrixAt(i * 4 + wIdx, tmpObj.matrix);
+      });
+    });
+    carBodyInst.instanceColor.needsUpdate = true;
+    scene.add(carBodyInst, carCabinInst, carWheelInst);
+
+    // --- RECINZIONE CANTIERE, CONI STRADALI, BANCALI E CARTELLO ---
+    const fenceTex = createOrangeFenceTexture();
+    const fenceMat = new THREE.MeshStandardMaterial({
+      map: fenceTex,
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+      roughness: 0.85
+    });
+
+    const siteMinX = -13.0, siteMaxX = 13.0, siteMinZ = -15.0, siteMaxZ = 11.0;
+    const SITE_W = siteMaxX - siteMinX;   // 26 m
+    const fenceSides = [
+      { x: 0, z: siteMinZ, w: SITE_W, ry: 0 },
+      { x: 0, z: siteMaxZ, w: SITE_W, ry: Math.PI },
+      { x: siteMinX, z: -2.0, w: SITE_W, ry: Math.PI / 2 },
+      { x: siteMaxX, z: -2.0, w: SITE_W, ry: -Math.PI / 2 }
+    ];
+    fenceSides.forEach(s => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(s.w, 1.15), fenceMat);
+      mesh.position.set(s.x, 0.62, s.z);
+      mesh.rotation.y = s.ry;
+      scene.add(mesh);
+    });
+
+    const postPositions = [];
+    for (let i = 0; i <= 10; i++) {
+      const x = siteMinX + i * (SITE_W / 10);
+      postPositions.push([x, siteMinZ], [x, siteMaxZ]);
+    }
+    for (let i = 1; i < 10; i++) {
+      const z = siteMinZ + i * (SITE_W / 10);
+      postPositions.push([siteMinX, z], [siteMaxX, z]);
+    }
+    const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.32, 6);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x52575e, roughness: 0.78, metalness: 0.4 });
+    const postInst = new THREE.InstancedMesh(postGeo, postMat, postPositions.length);
+    postPositions.forEach(([px, pz], idx) => {
+      tmpObj.position.set(px, 0.66, pz);
+      tmpObj.scale.set(1, 1, 1);
+      tmpObj.rotation.set(0, 0, 0);
+      tmpObj.updateMatrix();
+      postInst.setMatrixAt(idx, tmpObj.matrix);
+    });
+    scene.add(postInst);
+
+    const coneCoords = [
+      [-6.6, -1.6], [6.6, -1.6], [-6.6, -14.0], [6.6, -14.0],
+      [-12.0, 3.0], [12.0, 3.5], [-12.0, -6.0], [12.0, -6.0], [-12.0, 9.0], [12.0, 9.0], [-6.0, 9.6], [6.0, 9.6]
+    ];
+    const coneGeo = new THREE.ConeGeometry(0.18, 0.56, 12);
+    const coneMat = new THREE.MeshStandardMaterial({ color: 0xd45b22, roughness: 0.78 });
+    const coneBaseGeo = new THREE.BoxGeometry(0.42, 0.06, 0.42);
+    const coneBandGeo = new THREE.CylinderGeometry(0.085, 0.125, 0.13, 12);
+    const coneBandMat = new THREE.MeshStandardMaterial({ color: 0xebebe6, roughness: 0.65 });
+
+    const coneInst = new THREE.InstancedMesh(coneGeo, coneMat, coneCoords.length);
+    const coneBaseInst = new THREE.InstancedMesh(coneBaseGeo, coneMat, coneCoords.length);
+    const coneBandInst = new THREE.InstancedMesh(coneBandGeo, coneBandMat, coneCoords.length);
+    coneInst.castShadow = true;
+    coneCoords.forEach(([cx, cz], i) => {
+      tmpObj.rotation.set(0, 0, 0);
+      tmpObj.scale.set(1, 1, 1);
+      tmpObj.position.set(cx, 0.30, cz); tmpObj.updateMatrix(); coneInst.setMatrixAt(i, tmpObj.matrix);
+      tmpObj.position.set(cx, 0.03, cz); tmpObj.updateMatrix(); coneBaseInst.setMatrixAt(i, tmpObj.matrix);
+      tmpObj.position.set(cx, 0.35, cz); tmpObj.updateMatrix(); coneBandInst.setMatrixAt(i, tmpObj.matrix);
+    });
+    scene.add(coneInst, coneBaseInst, coneBandInst);
+
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x9c7c54, roughness: 0.92 });
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0xa65841, roughness: 0.90 });
+    function addBrickPallet(x, z, ry) {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.14, 0.95), woodMat);
+      base.position.y = 0.07;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      g.add(base);
+      const stack = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.72, 0.86), brickMat);
+      stack.position.y = 0.50;
+      stack.castShadow = true;
+      stack.receiveShadow = true;
+      g.add(stack);
+      g.position.set(x, 0, z);
+      g.rotation.y = ry;
+      scene.add(g);
+    }
+    addBrickPallet(-11.6, -7.6, 0.2);
+    addBrickPallet(-11.4, -6.2, -0.1);
+    addBrickPallet(-11.7, 1.8, 0.35);
+    addBrickPallet(11.5, -10.5, -0.25);
+
+    const signGroup = new THREE.Group();
+    const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.45, 8), postMat);
+    signPole.position.y = 0.725;
+    signGroup.add(signPole);
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.48, 0.04),
+      new THREE.MeshStandardMaterial({ map: createSiteSignTexture(), roughness: 0.76 })
+    );
+    signBoard.position.y = 1.38;
+    signBoard.castShadow = true;
+    signGroup.add(signBoard);
+    signGroup.position.set(-10.4, 0, -1.0);
+    signGroup.rotation.y = 0.45;
+    scene.add(signGroup);
+
+    // =========================================================================
+    // 6. AREA DI SCAVO DEFORMABILE (HEIGHTMAP 64x64) + PICCHETTI E LINEA SPRAY
+    // =========================================================================
+    const PIT_SIZE = 13.4;   // area di scavo allargata (prima 7.6 m)
+    const PIT_SEG = 96;      // risoluzione heightmap (cella ~14 cm)
+    const PIT_CENTER_X = 0;
+    const PIT_CENTER_Z = -7.9;
+
+    const pitGeo = new THREE.PlaneGeometry(PIT_SIZE, PIT_SIZE, PIT_SEG, PIT_SEG);
+    pitGeo.rotateX(-Math.PI / 2);
+    const pitPosAttr = pitGeo.attributes.position;
+    const pitVertCount = pitPosAttr.count;
+
+    const PIT_MOUNDS = [
+      [0, 4.2, 2.8, 0.30], [-3.6, 3.4, 2.2, 0.26], [3.6, 3.2, 2.2, 0.25],
+      [0, -0.5, 3.4, 0.28], [-4.0, -3.0, 2.6, 0.26], [4.0, -3.2, 2.6, 0.26], [0, -5.0, 2.4, 0.22]
+    ];
+
+    function resetExcavationPit() {
+      for (let i = 0; i < pitVertCount; i++) {
+        const lx = pitPosAttr.getX(i);
+        const lz = pitPosAttr.getZ(i);
+        const edgeX = clamp(1 - Math.max(0, (Math.abs(lx) - (PIT_SIZE * 0.5 - 0.85)) / 0.85), 0, 1);
+        const edgeZ = clamp(1 - Math.max(0, (Math.abs(lz) - (PIT_SIZE * 0.5 - 0.85)) / 0.85), 0, 1);
+        const mask = edgeX * edgeZ;
+
+        // Letto di terra diffuso + diversi cumuli da scavare su tutta l'area
+        let h = 0.05;
+        for (const [mx, mz, mr, ma] of PIT_MOUNDS) {
+          const m = Math.max(0, 1 - Math.hypot(lx - mx, lz - mz) / mr);
+          h += m * m * ma;
+        }
+        const microBump = (Math.sin(lx * 3.7) * Math.cos(lz * 4.1)) * 0.025;
+        const y = (h + microBump) * mask;
+        pitPosAttr.setY(i, y);
+      }
+      pitPosAttr.needsUpdate = true;
+      pitGeo.computeVertexNormals();
+    }
+    resetExcavationPit();
+
+    const matDirtPit = new THREE.MeshStandardMaterial({
+      map: soilPitTex.map,
+      bumpMap: soilPitTex.bumpMap,
+      bumpScale: 0.045,
+      roughness: 0.94,
+      metalness: 0.02
+    });
+    const pitMesh = new THREE.Mesh(pitGeo, matDirtPit);
+    pitMesh.position.set(PIT_CENTER_X, 0.015, PIT_CENTER_Z);
+    pitMesh.receiveShadow = true;
+    scene.add(pitMesh);
+
+    const stakeCoords = [[-5.9, -2.4], [5.9, -2.4], [5.9, -13.4], [-5.9, -13.4]];
+    const stakeGeo = new THREE.CylinderGeometry(0.035, 0.028, 0.58, 6);
+    const stakeMat = new THREE.MeshStandardMaterial({ color: 0xa68356, roughness: 0.92 });
+    const sprayMat = new THREE.MeshBasicMaterial({ color: 0xeae8e0 });
+    stakeCoords.forEach(([sx, sz]) => {
+      const stake = new THREE.Mesh(stakeGeo, stakeMat);
+      stake.position.set(sx, 0.28, sz);
+      stake.castShadow = true;
+      scene.add(stake);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.037, 0.11, 6), coneMat);
+      tip.position.set(sx, 0.52, sz);
+      scene.add(tip);
+    });
+    const sprayLines = [
+      { x: 0, z: -2.4, w: 11.8, d: 0.08 },
+      { x: 0, z: -13.4, w: 11.8, d: 0.08 },
+      { x: -5.9, z: -7.9, w: 0.08, d: 11.0 },
+      { x: 5.9, z: -7.9, w: 0.08, d: 11.0 }
+    ];
+    sprayLines.forEach(l => {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(l.w, l.d), sprayMat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(l.x, 0.032, l.z);
+      scene.add(strip);
+    });
+
+    function getPitHeightAtWorld(wx, wz) {
+      const lx = wx - PIT_CENTER_X;
+      const lz = wz - PIT_CENTER_Z;
+      const half = PIT_SIZE * 0.5;
+      if (lx < -half || lx > half || lz < -half || lz > half) return 0.0;
+      const u = clamp((lx + half) / PIT_SIZE, 0, 1);
+      const v = clamp((lz + half) / PIT_SIZE, 0, 1);
+      const col = Math.round(u * PIT_SEG);
+      const row = Math.round(v * PIT_SEG);
+      const idx = row * (PIT_SEG + 1) + col;
+      return pitPosAttr.getY(idx) + 0.015;
+    }
+
+    function deformPitAt(wx, wz, targetY, radius = 0.48) {
+      const lx = wx - PIT_CENTER_X;
+      const lz = wz - PIT_CENTER_Z;
+      const half = PIT_SIZE * 0.5;
+      if (lx < -half + 0.25 || lx > half - 0.25 || lz < -half + 0.25 || lz > half - 0.25) return 0;
+
+      const minCol = Math.max(1, Math.floor(((lx - radius + half) / PIT_SIZE) * PIT_SEG));
+      const maxCol = Math.min(PIT_SEG - 1, Math.ceil(((lx + radius + half) / PIT_SIZE) * PIT_SEG));
+      const minRow = Math.max(1, Math.floor(((lz - radius + half) / PIT_SIZE) * PIT_SEG));
+      const maxRow = Math.min(PIT_SEG - 1, Math.ceil(((lz + radius + half) / PIT_SIZE) * PIT_SEG));
+
+      let removed = 0;
+      const minFloor = -1.05;
+      for (let r = minRow; r <= maxRow; r++) {
+        for (let c = minCol; c <= maxCol; c++) {
+          const idx = r * (PIT_SEG + 1) + c;
+          const vx = pitPosAttr.getX(idx);
+          const vz = pitPosAttr.getZ(idx);
+          const dist = Math.hypot(vx - lx, vz - lz);
+          if (dist < radius) {
+            const edgeFade = clamp(Math.min(half - Math.abs(vx), half - Math.abs(vz)) / 0.65, 0, 1);
+            const falloff = Math.cos((dist / radius) * Math.PI * 0.5);
+            const curY = pitPosAttr.getY(idx);
+            const desiredY = Math.max(minFloor, targetY - 0.015);
+            if (curY > desiredY) {
+              const delta = (curY - desiredY) * falloff * edgeFade * 0.55;
+              if (delta > 0.0005) {
+                pitPosAttr.setY(idx, curY - delta);
+                removed += delta;
+              }
+            }
+          }
+        }
+      }
+
+      if (removed > 0) {
+        pitPosAttr.needsUpdate = true;
+        pitGeo.computeVertexNormals();
+      }
+      return removed;
+    }
+
+    // =========================================================================
+    // 7. CASSONE SCARRABILE (PARCHEGGIATO A 90° A DESTRA DELL'ESCAVATORE)
+    // =========================================================================
+    const DUMPSTER = {
+      x: 3.65,
+      z: -0.25,
+      width: 1.78,
+      length: 3.05,
+      height: 1.12,
+      wallThick: 0.11
+    };
+
+    const dumpsterGroup = new THREE.Group();
+    dumpsterGroup.position.set(DUMPSTER.x, 0, DUMPSTER.z);
+
+    const matDumpster = new THREE.MeshStandardMaterial({
+      map: dumpsterTex.map,
+      bumpMap: dumpsterTex.bumpMap,
+      bumpScale: 0.03,
+      roughness: 0.80,
+      metalness: 0.28
+    });
+    const matHazardYellow = new THREE.MeshStandardMaterial({
+      map: yellowMetalTex.map,
+      roughness: 0.80,
+      metalness: 0.18
+    });
+
+    const dFloor = new THREE.Mesh(new THREE.BoxGeometry(DUMPSTER.width, 0.14, DUMPSTER.length), matDumpster);
+    dFloor.position.y = 0.07;
+    dFloor.castShadow = true;
+    dFloor.receiveShadow = true;
+    dumpsterGroup.add(dFloor);
+
+    const sideWallGeo = new THREE.BoxGeometry(DUMPSTER.wallThick, DUMPSTER.height, DUMPSTER.length);
+    const wallL = new THREE.Mesh(sideWallGeo, matDumpster);
+    wallL.position.set(-DUMPSTER.width / 2 + DUMPSTER.wallThick / 2, DUMPSTER.height / 2, 0);
+    wallL.castShadow = true; wallL.receiveShadow = true;
+    dumpsterGroup.add(wallL);
+
+    const wallR = wallL.clone();
+    wallR.position.x = DUMPSTER.width / 2 - DUMPSTER.wallThick / 2;
+    dumpsterGroup.add(wallR);
+
+    const endWallGeo = new THREE.BoxGeometry(DUMPSTER.width, DUMPSTER.height, DUMPSTER.wallThick);
+    const wallF = new THREE.Mesh(endWallGeo, matDumpster);
+    wallF.position.set(0, DUMPSTER.height / 2, -DUMPSTER.length / 2 + DUMPSTER.wallThick / 2);
+    wallF.castShadow = true; wallF.receiveShadow = true;
+    dumpsterGroup.add(wallF);
+
+    const wallB = wallF.clone();
+    wallB.position.z = DUMPSTER.length / 2 - DUMPSTER.wallThick / 2;
+    dumpsterGroup.add(wallB);
+
+    const ribGeo = new THREE.BoxGeometry(0.06, DUMPSTER.height - 0.12, 0.08);
+    for (let z = -1.1; z <= 1.15; z += 0.55) {
+      const ribL = new THREE.Mesh(ribGeo, matDumpster);
+      ribL.position.set(-DUMPSTER.width / 2 - 0.02, DUMPSTER.height / 2, z);
+      dumpsterGroup.add(ribL);
+      const ribR = ribL.clone();
+      ribR.position.x = DUMPSTER.width / 2 + 0.02;
+      dumpsterGroup.add(ribR);
+    }
+    const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, DUMPSTER.length + 0.04), matHazardYellow);
+    rimL.position.set(-DUMPSTER.width / 2 + 0.05, DUMPSTER.height + 0.02, 0);
+    dumpsterGroup.add(rimL);
+    const rimR = rimL.clone();
+    rimR.position.x = DUMPSTER.width / 2 - 0.05;
+    dumpsterGroup.add(rimR);
+
+    const dumpsterFillGeo = new THREE.BoxGeometry(
+      DUMPSTER.width - DUMPSTER.wallThick * 2 - 0.02,
+      1.0,
+      DUMPSTER.length - DUMPSTER.wallThick * 2 - 0.02,
+      6, 1, 8
+    );
+    const dfPos = dumpsterFillGeo.attributes.position;
+    for (let i = 0; i < dfPos.count; i++) {
+      if (dfPos.getY(i) > 0.2) {
+        const dx = dfPos.getX(i) / (DUMPSTER.width * 0.5);
+        const dz = dfPos.getZ(i) / (DUMPSTER.length * 0.5);
+        const dome = Math.max(0, 1 - (dx * dx * 0.55 + dz * dz * 0.45));
+        dfPos.setY(i, 0.5 + dome * 0.22);
+      }
+    }
+    dumpsterFillGeo.computeVertexNormals();
+    const dumpsterFillMesh = new THREE.Mesh(dumpsterFillGeo, matDirt);
+    dumpsterFillMesh.position.y = 0.14;
+    dumpsterFillMesh.scale.y = 0.001;
+    dumpsterFillMesh.visible = false;
+    dumpsterFillMesh.receiveShadow = true;
+    dumpsterGroup.add(dumpsterFillMesh);
+
+    scene.add(dumpsterGroup);
+
+    function updateDumpsterVisual() {
+      const f = clamp(gameState.dumpsterFill, 0, 1);
+      if (f <= 0.002) {
+        dumpsterFillMesh.visible = false;
+      } else {
+        dumpsterFillMesh.visible = true;
+        const fillH = 0.08 + f * 0.84;
+        dumpsterFillMesh.scale.y = fillH;
+        dumpsterFillMesh.position.y = 0.14 + fillH * 0.5;
+      }
+    }
+
+    // =========================================================================
+    // 8. MINI-ESCAVATORE GERARCHICO (SCALA 1:1, CABINA APERTA ROPS, JOYSTICK 3D)
+    // =========================================================================
+    const matExcYellow = new THREE.MeshStandardMaterial({
+      map: yellowMetalTex.map,
+      bumpMap: yellowMetalTex.bumpMap,
+      bumpScale: 0.015,
+      roughness: 0.78,
+      metalness: 0.18
+    });
+    const matExcDark = new THREE.MeshStandardMaterial({
+      map: darkMetalTex.map,
+      bumpMap: darkMetalTex.bumpMap,
+      bumpScale: 0.015,
+      roughness: 0.82,
+      metalness: 0.35
+    });
+    const matChrome = new THREE.MeshStandardMaterial({
+      color: 0xcfd4da,
+      roughness: 0.32,
+      metalness: 0.82
+    });
+    const matRubber = new THREE.MeshStandardMaterial({
+      color: 0x2a2d32,
+      bumpMap: darkMetalTex.bumpMap,
+      bumpScale: 0.02,
+      roughness: 0.90,
+      metalness: 0.05
+    });
+    const matSeat = new THREE.MeshStandardMaterial({
+      color: 0x353940,
+      roughness: 0.88
+    });
+    const matTrackL = new THREE.MeshStandardMaterial({
+      map: trackTexLeft.map,
+      bumpMap: trackTexLeft.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.92,
+      metalness: 0.06
+    });
+    const matTrackR = new THREE.MeshStandardMaterial({
+      map: trackTexRight.map,
+      bumpMap: trackTexRight.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.92,
+      metalness: 0.06
+    });
+
+    // --- 8.1 Carro cingolato e Lama Anteriore (bussola visiva) ---
+    const excavatorRoot = new THREE.Group();
+    scene.add(excavatorRoot);
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 1.55), matExcDark);
+    chassis.position.set(0, 0.32, 0);
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    excavatorRoot.add(chassis);
+
+    const slewRing = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.16, 18), matExcDark);
+    slewRing.position.set(0, 0.48, 0);
+    excavatorRoot.add(slewRing);
+
+    function buildTrack(xPos, trackMaterial) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 1.88), trackMaterial);
+      body.position.set(xPos, 0.21, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+      const wheelGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.33, 14);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wFront = new THREE.Mesh(wheelGeo, trackMaterial);
+      wFront.position.set(xPos, 0.21, -0.92);
+      const wBack = wFront.clone();
+      wBack.position.z = 0.92;
+      g.add(wFront, wBack);
+      return g;
+    }
+    excavatorRoot.add(buildTrack(-0.62, matTrackL));
+    excavatorRoot.add(buildTrack(0.62, matTrackR));
+
+    // Lama Dozer Anteriore fissata al carro (bussola naturale guardando tra i piedi)
+    const dozerGroup = new THREE.Group();
+    const dozerArmL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.65), matExcDark);
+    dozerArmL.position.set(-0.46, 0.20, -1.02);
+    const dozerArmR = dozerArmL.clone();
+    dozerArmR.position.x = 0.46;
+    const dozerBlade = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.32, 0.08), matExcYellow);
+    dozerBlade.position.set(0, 0.22, -1.34);
+    dozerBlade.rotation.x = 0.18;
+    dozerBlade.castShadow = true;
+    dozerBlade.receiveShadow = true;
+    const dozerEdge = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.06, 0.09), matExcDark);
+    dozerEdge.position.set(0, 0.08, -1.37);
+    dozerGroup.add(dozerArmL, dozerArmR, dozerBlade, dozerEdge);
+    excavatorRoot.add(dozerGroup);
+
+    // --- 8.2 Torretta girevole e Cabina Aperta ROPS ---
+    const turretGroup = new THREE.Group();
+    turretGroup.position.set(0, 0.55, 0);
+    excavatorRoot.add(turretGroup);
+
+    const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.10, 1.48), matExcDark);
+    cabFloor.position.set(0, 0.06, 0.06);
+    cabFloor.castShadow = true;
+    cabFloor.receiveShadow = true;
+    turretGroup.add(cabFloor);
+
+    const engineHood = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.68, 0.72), matExcYellow);
+    engineHood.position.set(0, 0.44, 0.76);
+    engineHood.castShadow = true;
+    engineHood.receiveShadow = true;
+    turretGroup.add(engineHood);
+
+    const counterweight = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.44, 0.28), matExcDark);
+    counterweight.position.set(0, 0.30, 1.12);
+    counterweight.castShadow = true;
+    turretGroup.add(counterweight);
+
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.58, 8), matExcDark);
+    exhaust.position.set(-0.46, 0.98, 0.94);
+    turretGroup.add(exhaust);
+
+    const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.42), matExcDark);
+    seatBase.position.set(0, 0.24, 0.14);
+    const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.10, 0.46), matSeat);
+    seatCushion.position.set(0, 0.42, 0.14);
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.10), matSeat);
+    seatBack.position.set(0, 0.70, 0.34);
+    seatBack.rotation.x = -0.10;
+    turretGroup.add(seatBase, seatCushion, seatBack);
+
+    const ropsPostGeo = new THREE.CylinderGeometry(0.032, 0.035, 1.62, 8);
+    const ropsCoords = [[-0.56, -0.52], [0.56, -0.52], [-0.56, 0.52], [0.56, 0.52]];
+    ropsCoords.forEach(([rx, rz]) => {
+      const post = new THREE.Mesh(ropsPostGeo, matExcDark);
+      post.position.set(rx, 0.90, rz);
+      post.castShadow = true;
+      turretGroup.add(post);
+    });
+    const canopyRoof = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.07, 1.24), matExcYellow);
+    canopyRoof.position.set(0, 1.72, 0.0);
+    canopyRoof.castShadow = true;
+    turretGroup.add(canopyRoof);
+
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.06, 0.12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd97d1e, roughness: 0.45 })
+    );
+    beacon.position.set(0, 1.81, 0.42);
+    turretGroup.add(beacon);
+
+    // --- 8.3 Cruscotto Diegetico + Display Dinamico + 2 Pulsanti Fisici ---
+    const dashConsole = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.24), matExcDark);
+    dashConsole.position.set(0, 0.48, -0.62);
+    dashConsole.rotation.x = 0.22;
+    turretGroup.add(dashConsole);
+
+    const dashCanvas = document.createElement('canvas');
+    dashCanvas.width = 512;
+    dashCanvas.height = 256;
+    const dashCtx = dashCanvas.getContext('2d');
+    const dashTex = new THREE.CanvasTexture(dashCanvas);
+    dashTex.colorSpace = THREE.SRGBColorSpace;
+    dashTex.anisotropy = maxAniso;
+
+    const dashScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.46, 0.23),
+      new THREE.MeshBasicMaterial({ map: dashTex })
+    );
+    dashScreen.position.set(0, 0.61, -0.53);
+    dashScreen.rotation.x = -0.52;
+    turretGroup.add(dashScreen);
+
+    let lastDashHash = '';
+    function updateDashboardCanvas(force = false) {
+      const dumpPct = Math.round(gameState.dumpsterFill * 100);
+      const buckPct = Math.round(gameState.bucketLoad * 100);
+      const hash = `${dumpPct}|${buckPct}|${controlsState.driveMode}|${gameState.shiftCompleted}`;
+      if (!force && hash === lastDashHash) return;
+      lastDashHash = hash;
+
+      const ctx = dashCtx;
+      ctx.fillStyle = '#141920';
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = controlsState.driveMode ? '#4ea860' : '#d69d29';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, 500, 244);
+
+      ctx.fillStyle = controlsState.driveMode ? '#4ea860' : '#d69d29';
+      ctx.fillRect(20, 20, 200, 46);
+      ctx.fillStyle = controlsState.driveMode ? '#ffffff' : '#141920';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(controlsState.driveMode ? 'GUIDA' : 'SCAVO', 120, 52);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`BENNA: ${buckPct}%`, 490, 50);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#e5e7eb';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('RIEMPIMENTO CASSONE', 24, 108);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = gameState.shiftCompleted ? '#68d382' : '#f3c14b';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(`${dumpPct}%`, 488, 112);
+
+      ctx.fillStyle = '#29323d';
+      ctx.fillRect(24, 128, 464, 38);
+      ctx.fillStyle = gameState.shiftCompleted ? '#4ea860' : '#d69d29';
+      ctx.fillRect(28, 132, Math.round(456 * clamp(gameState.dumpsterFill, 0, 1)), 30);
+
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 22px sans-serif';
+      if (gameState.shiftCompleted) {
+        ctx.fillStyle = '#73e08c';
+        ctx.fillText('TURNO COMPLETATO! PREMI RESET', 256, 214);
+      } else if (controlsState.driveMode) {
+        ctx.fillStyle = '#8ee3a0';
+        ctx.fillText('LEVE AVANTI/INDIETRO = CINGOLI', 256, 214);
+      } else {
+        ctx.fillStyle = '#a8b3c2';
+        ctx.fillText('SCAVA DAVANTI  ->  SCARICA A DESTRA', 256, 214);
+      }
+
+      dashTex.needsUpdate = true;
+
+      hudDumpsterPct.textContent = `${dumpPct}%`;
+      hudDumpsterBar.style.width = `${dumpPct}%`;
+      hudDumpsterBar.classList.toggle('complete', gameState.shiftCompleted);
+      hudBucketPct.textContent = `${buckPct}%`;
+      hudModeBadge.textContent = controlsState.driveMode ? 'GUIDA CINGOLI' : 'SCAVO';
+      hudModeBadge.classList.toggle('drive', controlsState.driveMode);
+    }
+
+    const cabButtons = [];
+    function createCabButton(x, y, z, colorHex, label, onPress) {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+      group.rotation.x = -0.52;
+      const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.046, 0.025, 14), matExcDark);
+      housing.rotation.x = Math.PI / 2;
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.032, 0.024, 14),
+        new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.55 })
+      );
+      cap.rotation.x = Math.PI / 2;
+      cap.position.z = 0.015;
+      group.add(housing, cap);
+      turretGroup.add(group);
+      cabButtons.push({ mesh: cap, group, label, onPress, cooldown: 0 });
+    }
+
+    createCabButton(-0.29, 0.54, -0.49, 0xc94a38, 'Reset Turno', () => resetShift());
+    createCabButton(0.29, 0.54, -0.49, 0x3b82b6, 'Centra Seduta', () => recenterVRSeat());
+
+    // --- 8.4 Braccioli e Due Joystick Fisici Afferrabili in VR ---
+    const joysticks = [];
+
+    function createArmrestAndJoystick(side) {
+      const isLeft = side === 'left';
+      const xSign = isLeft ? -1 : 1;
+      const baseX = xSign * 0.34;
+      const baseY = 0.58;
+      const baseZ = -0.22;
+
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.54), matExcDark);
+      pod.position.set(baseX, baseY - 0.14, baseZ + 0.16);
+      pod.castShadow = true;
+      turretGroup.add(pod);
+
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.24), matSeat);
+      pad.position.set(baseX, baseY + 0.02, baseZ + 0.26);
+      turretGroup.add(pad);
+
+      const sticker = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.14, 0.14),
+        new THREE.MeshBasicMaterial({ map: createJoystickStickerTexture(isLeft) })
+      );
+      sticker.rotation.x = -Math.PI / 2;
+      sticker.position.set(baseX, baseY + 0.012, baseZ + 0.11);
+      turretGroup.add(sticker);
+
+      const boot = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.07, 12), matRubber);
+      boot.position.set(baseX, baseY + 0.035, baseZ);
+      turretGroup.add(boot);
+
+      const pivot = new THREE.Group();
+      pivot.position.set(baseX, baseY + 0.02, baseZ);
+      turretGroup.add(pivot);
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.13, 10), matChrome);
+      shaft.position.y = 0.07;
+      pivot.add(shaft);
+
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.020, 0.11, 12), matRubber);
+      grip.position.y = 0.165;
+      pivot.add(grip);
+
+      const capMat = new THREE.MeshStandardMaterial({ color: 0xc99426, roughness: 0.65 });
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), capMat);
+      cap.position.y = 0.22;
+      pivot.add(cap);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xf2ba49,
+        transparent: true,
+        opacity: 0.25,
+        side: THREE.DoubleSide
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.032, 0.044, 20), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.165;
+      pivot.add(ring);
+
+      const joyObj = {
+        side,
+        pivot,
+        capMat,
+        ringMat,
+        restTopLocal: new THREE.Vector3(baseX, baseY + 0.19, baseZ),
+        grabbedBy: null,
+        wasNear: [false, false],
+        wasAtLimit: false,
+        valX: 0,
+        valY: 0
+      };
+      joysticks.push(joyObj);
+      return joyObj;
+    }
+
+    const leftJoystick = createArmrestAndJoystick('left');
+    const rightJoystick = createArmrestAndJoystick('right');
+
+    // --- 8.5 Braccio Principale, Avambraccio, Benna e Pistoni Idraulici ---
+    const boomGroup = new THREE.Group();
+    boomGroup.position.set(0.04, 0.30, -0.76);
+    turretGroup.add(boomGroup);
+
+    const boomBasePin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 12), matExcDark);
+    boomBasePin.rotation.z = Math.PI / 2;
+    boomGroup.add(boomBasePin);
+
+    const boomKnee = new THREE.Vector3(0, 1.08, -0.82);
+    const stickPivotPos = new THREE.Vector3(0, 0.88, -1.92);
+
+    function createArmSegment(pA, pB, width, height, mat) {
+      const len = pA.distanceTo(pB);
+      const geo = new THREE.BoxGeometry(width, height, len);
+      const mesh = new THREE.Mesh(geo, mat);
+      const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+      mesh.position.copy(mid);
+      mesh.lookAt(pB);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    boomGroup.add(createArmSegment(new THREE.Vector3(0, 0, 0), boomKnee, 0.18, 0.22, matExcYellow));
+    boomGroup.add(createArmSegment(boomKnee, stickPivotPos, 0.16, 0.19, matExcYellow));
+
+    const stickGroup = new THREE.Group();
+    stickGroup.position.copy(stickPivotPos);
+    boomGroup.add(stickGroup);
+
+    const stickPin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 12), matExcDark);
+    stickPin.rotation.z = Math.PI / 2;
+    stickGroup.add(stickPin);
+
+    const STICK_LEN = 1.44;
+    const stickBeam = new THREE.Mesh(new THREE.BoxGeometry(0.13, STICK_LEN + 0.14, 0.16), matExcYellow);
+    stickBeam.position.set(0, -STICK_LEN * 0.5 + 0.04, 0);
+    stickBeam.castShadow = true;
+    stickBeam.receiveShadow = true;
+    stickGroup.add(stickBeam);
+
+    const bucketGroup = new THREE.Group();
+    bucketGroup.position.set(0, -STICK_LEN, 0);
+    stickGroup.add(bucketGroup);
+
+    const bucketPin = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.24, 10), matExcDark);
+    bucketPin.rotation.z = Math.PI / 2;
+    bucketGroup.add(bucketPin);
+
+    const B_W = 0.56;
+    const bBack = new THREE.Mesh(new THREE.BoxGeometry(B_W, 0.44, 0.05), matExcDark);
+    bBack.position.set(0, -0.22, -0.14);
+    bBack.rotation.x = -0.15;
+    bBack.castShadow = true;
+    bucketGroup.add(bBack);
+
+    const bBottom = new THREE.Mesh(new THREE.BoxGeometry(B_W, 0.05, 0.44), matExcDark);
+    bBottom.position.set(0, -0.43, 0.05);
+    bBottom.castShadow = true;
+    bucketGroup.add(bBottom);
+
+    const bTop = new THREE.Mesh(new THREE.BoxGeometry(B_W, 0.05, 0.24), matExcDark);
+    bTop.position.set(0, -0.02, -0.04);
+    bucketGroup.add(bTop);
+
+    const bSideL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.42, 0.42), matExcDark);
+    bSideL.position.set(-B_W / 2 + 0.022, -0.23, 0.04);
+    bSideL.castShadow = true;
+    bucketGroup.add(bSideL);
+
+    const bSideR = bSideL.clone();
+    bSideR.position.x = B_W / 2 - 0.022;
+    bucketGroup.add(bSideR);
+
+    const toothGeo = new THREE.ConeGeometry(0.026, 0.14, 6);
+    toothGeo.rotateX(Math.PI / 2);
+    for (let t = 0; t < 4; t++) {
+      const tx = -0.21 + t * 0.14;
+      const tooth = new THREE.Mesh(toothGeo, matChrome);
+      tooth.position.set(tx, -0.43, 0.31);
+      tooth.castShadow = true;
+      bucketGroup.add(tooth);
+    }
+
+    const bucketTeethMarker = new THREE.Object3D();
+    bucketTeethMarker.position.set(0, -0.43, 0.36);
+    bucketGroup.add(bucketTeethMarker);
+
+    const bucketMouthMarker = new THREE.Object3D();
+    bucketMouthMarker.position.set(0, -0.22, 0.18);
+    bucketGroup.add(bucketMouthMarker);
+
+    const bucketDirtGeo = new THREE.IcosahedronGeometry(0.24, 1);
+    bucketDirtGeo.scale(1.12, 0.72, 0.92);
+    const bucketDirtMesh = new THREE.Mesh(bucketDirtGeo, matDirt);
+    bucketDirtMesh.position.set(0, -0.26, 0.04);
+    bucketDirtMesh.visible = false;
+    bucketDirtMesh.castShadow = true;
+    bucketGroup.add(bucketDirtMesh);
+
+    // Collega gli ancoraggi spaziali audio (motore dietro la cabina, lavoro idraulico/scavo sul braccio)
+    audioEngine.bindAnchors(engineHood, bucketGroup);
+
+    // --- Pistoni Idraulici Animati ---
+    const hydraulicCylinders = [];
+    function createHydraulicCylinder(parentA, localA, parentB, localB, radius = 0.048) {
+      const anchorA = new THREE.Object3D();
+      anchorA.position.copy(localA);
+      parentA.add(anchorA);
+
+      const anchorB = new THREE.Object3D();
+      anchorB.position.copy(localB);
+      parentB.add(anchorB);
+
+      const barrelGeo = new THREE.CylinderGeometry(radius, radius, 1, 10);
+      barrelGeo.rotateX(Math.PI / 2);
+      barrelGeo.translate(0, 0, 0.5);
+      const barrel = new THREE.Mesh(barrelGeo, matExcDark);
+
+      const rodGeo = new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, 1, 10);
+      rodGeo.rotateX(Math.PI / 2);
+      rodGeo.translate(0, 0, 0.5);
+      const rod = new THREE.Mesh(rodGeo, matChrome);
+
+      scene.add(barrel, rod);
+      hydraulicCylinders.push({ anchorA, anchorB, barrel, rod });
+    }
+
+    createHydraulicCylinder(turretGroup, new THREE.Vector3(0.04, 0.14, -0.82), boomGroup, new THREE.Vector3(0, 0.85, -0.72), 0.052);
+    createHydraulicCylinder(boomGroup, new THREE.Vector3(0, 1.24, -0.88), stickGroup, new THREE.Vector3(0, 0.26, 0.04), 0.045);
+    createHydraulicCylinder(stickGroup, new THREE.Vector3(0, -0.35, -0.14), bucketGroup, new THREE.Vector3(0, 0.06, -0.16), 0.036);
+
+    const _pA = new THREE.Vector3();
+    const _pB = new THREE.Vector3();
+    function updateHydraulicsVisual() {
+      for (const h of hydraulicCylinders) {
+        h.anchorA.getWorldPosition(_pA);
+        h.anchorB.getWorldPosition(_pB);
+        const dist = _pA.distanceTo(_pB);
+        const barrelLen = Math.min(dist * 0.58, 0.85);
+
+        h.barrel.position.copy(_pA);
+        h.barrel.lookAt(_pB);
+        h.barrel.scale.set(1, 1, barrelLen);
+
+        h.rod.position.copy(_pB);
+        h.rod.lookAt(_pA);
+        h.rod.scale.set(1, 1, Math.max(0.05, dist - barrelLen * 0.55));
+      }
+    }
+
+    const armState = {
+      turretYaw: 0,
+      boomAngle: 0.12,
+      stickAngle: 0.15,
+      bucketAngle: -0.25
+    };
+
+    function applyArmKinematics() {
+      turretGroup.rotation.y = armState.turretYaw;
+      boomGroup.rotation.x = armState.boomAngle;
+      stickGroup.rotation.x = armState.stickAngle;
+      bucketGroup.rotation.x = armState.bucketAngle;
+    }
+    applyArmKinematics();
+
+    // =========================================================================
+    // 9. VR RIG, MANI GUANTATE 3D E PRESA FISICA DEI 2 JOYSTICK (META QUEST 2)
+    // =========================================================================
+    const vrRig = new THREE.Group();
+    const SEAT_EYE_LOCAL = new THREE.Vector3(0, 1.11, 0.08);
+    vrRig.position.copy(SEAT_EYE_LOCAL);
+    vrRig.add(camera);
+    turretGroup.add(vrRig);
+
+    function createGloveMesh(isLeft) {
+      const glove = new THREE.Group();
+      const matGloveBody = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.85 });
+      const matGloveAccent = new THREE.MeshStandardMaterial({ color: 0xd19a2a, roughness: 0.80 });
+      const xSign = isLeft ? 1 : -1;
+
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.036, 0.095), matGloveBody);
+      palm.position.set(0, 0, -0.01);
+      glove.add(palm);
+
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.040, 0.06, 10), matGloveAccent);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.set(0, 0, 0.06);
+      glove.add(cuff);
+
+      const fingersGroup = new THREE.Group();
+      fingersGroup.position.set(0, 0, -0.055);
+      for (let f = 0; f < 4; f++) {
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.018, 0.062), matGloveBody);
+        finger.position.set(-0.028 + f * 0.019, 0, -0.028);
+        fingersGroup.add(finger);
+      }
+      glove.add(fingersGroup);
+
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.055), matGloveAccent);
+      thumb.position.set(xSign * 0.048, -0.008, -0.022);
+      thumb.rotation.y = xSign * -0.45;
+      glove.add(thumb);
+
+      glove.userData.fingersGroup = fingersGroup;
+      return glove;
+    }
+
+    const vrHands = [0, 1].map((idx) => {
+      const controller = renderer.xr.getController(idx);
+      const grip = renderer.xr.getControllerGrip(idx);
+      vrRig.add(controller);
+      vrRig.add(grip);
+
+      const gloveMesh = createGloveMesh(idx === 0);
+      grip.add(gloveMesh);
+      gloveMesh.visible = false;
+
+      const state = {
+        index: idx,
+        controller,
+        grip,
+        gloveMesh,
+        inputSource: null,
+        squeezeEvent: false,
+        selectEvent: false,
+        recenterWasPressed: false
+      };
+
+      controller.addEventListener('connected', (ev) => {
+        state.inputSource = ev.data;
+        gloveMesh.visible = true;
+      });
+      controller.addEventListener('disconnected', () => {
+        state.inputSource = null;
+        gloveMesh.visible = false;
+        joysticks.forEach(j => { if (j.grabbedBy === idx) j.grabbedBy = null; });
+      });
+      controller.addEventListener('squeezestart', () => { state.squeezeEvent = true; audioEngine.init(); });
+      controller.addEventListener('squeezeend', () => { state.squeezeEvent = false; });
+      controller.addEventListener('selectstart', () => { state.selectEvent = true; audioEngine.init(); });
+      controller.addEventListener('selectend', () => { state.selectEvent = false; });
+
+      return state;
+    });
+
+    function pulseHaptic(handIdx, intensity = 0.35, durationMs = 30) {
+      try {
+        const hand = vrHands[handIdx];
+        if (!hand || !hand.inputSource || !hand.inputSource.gamepad) return;
+        const actuators = hand.inputSource.gamepad.hapticActuators;
+        if (actuators && actuators.length > 0 && actuators[0].pulse) {
+          actuators[0].pulse(clamp(intensity, 0, 1), durationMs);
+        }
+      } catch (_) {}
+    }
+
+    let pendingVRRecenterFrames = 0;
+    function recenterVRSeat() {
+      if (!renderer.xr.isPresenting) {
+        pcHeadYaw = 0;
+        pcHeadPitch = -0.20;
+        showToast('Visuale centrata');
+        return;
+      }
+      const xrCam = renderer.xr.getCamera();
+      const headWorld = new THREE.Vector3();
+      xrCam.getWorldPosition(headWorld);
+      const headInTurret = turretGroup.worldToLocal(headWorld.clone());
+      const diff = new THREE.Vector3().subVectors(SEAT_EYE_LOCAL, headInTurret);
+      vrRig.position.add(diff);
+      audioEngine.playClick(820);
+      pulseHaptic(0, 0.35, 45);
+      pulseHaptic(1, 0.35, 45);
+    }
+
+    renderer.xr.addEventListener('sessionstart', () => {
+      if (menuOpen) closeMenu(true);
+      pcHud.classList.add('hidden-vr');
+      audioEngine.init();
+      if (camera.parent !== vrRig) vrRig.add(camera);
+      camera.position.set(0, 0, 0);
+      camera.rotation.set(0, 0, 0);
+      vrRig.position.set(0, 0.48, 0.08);
+      pendingVRRecenterFrames = 12;
+    });
+
+    renderer.xr.addEventListener('sessionend', () => {
+      pcHud.classList.remove('hidden-vr');
+      joysticks.forEach(j => { j.grabbedBy = null; });
+      vrHands.forEach(h => { h.gloveMesh.visible = false; });
+      vrRig.position.copy(SEAT_EYE_LOCAL);
+      applyPCCameraMode();
+    });
+
+    function applyDeadzone(val, dz = 0.12) {
+      if (Math.abs(val) < dz) return 0;
+      return ((Math.abs(val) - dz) / (1 - dz)) * Math.sign(val);
+    }
+
+    const _handWorld = new THREE.Vector3();
+    const _joyTopWorld = new THREE.Vector3();
+    const _btnWorld = new THREE.Vector3();
+
+    function updateVRControls(dt) {
+      if (pendingVRRecenterFrames > 0) {
+        pendingVRRecenterFrames--;
+        if (pendingVRRecenterFrames === 0) recenterVRSeat();
+      }
+
+      let anyTriggerHeld = false;
+
+      const handStates = vrHands.map((h) => {
+        const gp = h.inputSource ? h.inputSource.gamepad : null;
+        const gripPressed = h.squeezeEvent || (gp && gp.buttons[1] && gp.buttons[1].value > 0.55);
+        const trigPressed = h.selectEvent || (gp && gp.buttons[0] && gp.buttons[0].value > 0.55);
+        const recPressed = !!(gp && ((gp.buttons[4] && gp.buttons[4].pressed) || (gp.buttons[5] && gp.buttons[5].pressed)));
+        if (recPressed && !h.recenterWasPressed) {
+          recenterVRSeat();
+        }
+        h.recenterWasPressed = recPressed;
+
+        h.grip.getWorldPosition(_handWorld);
+        const worldPos = _handWorld.clone();
+        const localPos = turretGroup.worldToLocal(_handWorld.clone());
+
+        for (const btn of cabButtons) {
+          if (btn.cooldown > 0) continue;
+          btn.mesh.getWorldPosition(_btnWorld);
+          if (worldPos.distanceTo(_btnWorld) < 0.085) {
+            btn.cooldown = 0.9;
+            btn.mesh.position.z = 0.005;
+            btn.onPress();
+            pulseHaptic(h.index, 0.5, 40);
+          }
+        }
+
+        return { hand: h, gripPressed, trigPressed, worldPos, localPos };
+      });
+
+      for (const btn of cabButtons) {
+        if (btn.cooldown > 0) {
+          btn.cooldown = Math.max(0, btn.cooldown - dt);
+          if (btn.cooldown < 0.72) btn.mesh.position.z = 0.015;
+        }
+      }
+
+      for (const joy of joysticks) {
+        _joyTopWorld.copy(joy.restTopLocal);
+        turretGroup.localToWorld(_joyTopWorld);
+
+        let isHighlighted = false;
+
+        if (joy.grabbedBy !== null) {
+          const hs = handStates[joy.grabbedBy];
+          const distFromRest = hs.localPos.distanceTo(joy.restTopLocal);
+          if (!hs.gripPressed || distFromRest > 0.35) {
+            joy.grabbedBy = null;
+            joy.wasAtLimit = false;
+            hs.hand.gloveMesh.userData.fingersGroup.rotation.x = 0;
+          } else {
+            const dx = hs.localPos.x - joy.restTopLocal.x;
+            const dz = hs.localPos.z - joy.restTopLocal.z;
+            const maxThrow = 0.115;
+            const rawX = clamp(dx / maxThrow, -1, 1);
+            const rawY = clamp(-dz / maxThrow, -1, 1);
+
+            joy.valX = applyDeadzone(rawX, 0.12);
+            joy.valY = applyDeadzone(rawY, 0.12);
+
+            if (hs.trigPressed) anyTriggerHeld = true;
+
+            const atLimit = Math.abs(rawX) > 0.92 || Math.abs(rawY) > 0.92;
+            if (atLimit && !joy.wasAtLimit) {
+              pulseHaptic(joy.grabbedBy, 0.28, 25);
+            }
+            joy.wasAtLimit = atLimit;
+
+            hs.hand.gloveMesh.userData.fingersGroup.rotation.x = -0.85;
+            isHighlighted = true;
+          }
+        }
+
+        if (joy.grabbedBy === null) {
+          joy.valX = lerp(joy.valX, 0, Math.min(1, dt * 14));
+          joy.valY = lerp(joy.valY, 0, Math.min(1, dt * 14));
+          if (Math.abs(joy.valX) < 0.01) joy.valX = 0;
+          if (Math.abs(joy.valY) < 0.01) joy.valY = 0;
+
+          for (const hs of handStates) {
+            const busy = joysticks.some(o => o.grabbedBy === hs.hand.index);
+            const d = hs.worldPos.distanceTo(_joyTopWorld);
+            const near = !busy && d < 0.155;
+            if (near) {
+              isHighlighted = true;
+              if (!joy.wasNear[hs.hand.index]) {
+                pulseHaptic(hs.hand.index, 0.22, 22);
+              }
+              if (hs.gripPressed) {
+                joy.grabbedBy = hs.hand.index;
+                pulseHaptic(hs.hand.index, 0.48, 38);
+                audioEngine.playClick(520);
+              }
+            }
+            joy.wasNear[hs.hand.index] = near;
+          }
+        }
+
+        joy.ringMat.opacity = joy.grabbedBy !== null ? 0.85 : (isHighlighted ? 0.65 : 0.22);
+        joy.ringMat.color.setHex(
+          joy.grabbedBy !== null
+            ? (anyTriggerHeld ? 0x52c468 : 0xf7c948)
+            : (isHighlighted ? 0xffe082 : 0xd69d29)
+        );
+      }
+
+      controlsState.leftX = leftJoystick.valX;
+      controlsState.leftY = leftJoystick.valY;
+      controlsState.rightX = rightJoystick.valX;
+      controlsState.rightY = rightJoystick.valY;
+      controlsState.driveMode = anyTriggerHeld && (leftJoystick.grabbedBy !== null || rightJoystick.grabbedBy !== null);
+    }
+
+    // =========================================================================
+    // 10. CONTROLLI PC DESKTOP (TASTIERA + MOUSE + CAMERA CABINA / ORBITALE)
+    // =========================================================================
+    const keys = new Set();
+    window.addEventListener('keydown', (e) => {
+      // Menu aperto: i tasti di gioco sono disattivati (Esc chiude la pausa)
+      if (menuOpen) {
+        if (e.code === 'Escape' && menuMode === 'pause') closeMenu();
+        return;
+      }
+      if (e.code === 'Escape' || e.code === 'KeyP') { openMenu('pause'); return; }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      audioEngine.init();
+      keys.add(e.code);
+
+      if (e.code === 'KeyC') togglePCCamera();
+      if (e.code === 'KeyR') resetShift();
+      if (e.code === 'KeyM') toggleMute();
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    let isPointerDown = false;
+    let lastPointerX = 0, lastPointerY = 0;
+    let pcHeadYaw = 0, pcHeadPitch = -0.20;
+    let orbitYaw = 0.65, orbitPitch = 0.42, orbitDist = 9.5;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      audioEngine.init();
+      isPointerDown = true;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { isPointerDown = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (!isPointerDown || renderer.xr.isPresenting) return;
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      if (gameState.camMode === 'cab') {
+        pcHeadYaw = clamp(pcHeadYaw - dx * 0.0045 * gameState.mouseSens, -Math.PI, Math.PI);
+        pcHeadPitch = clamp(pcHeadPitch - dy * 0.004 * gameState.mouseSens, -1.15, 0.85);
+      } else {
+        orbitYaw -= dx * 0.0055 * gameState.mouseSens;
+        orbitPitch = clamp(orbitPitch + dy * 0.0045 * gameState.mouseSens, 0.14, 1.25);
+      }
+    });
+    renderer.domElement.addEventListener('wheel', (e) => {
+      if (gameState.camMode === 'orbit' && !renderer.xr.isPresenting) {
+        orbitDist = clamp(orbitDist + e.deltaY * 0.006, 3.8, 28.0);
+      }
+    }, { passive: true });
+
+    function applyPCCameraMode() {
+      if (renderer.xr.isPresenting) return;
+      if (gameState.camMode === 'cab') {
+        if (camera.parent !== vrRig) vrRig.add(camera);
+        camera.position.set(0, 0, 0);
+        camera.rotation.order = 'YXZ';
+        hudCamLabel.textContent = 'Visuale: Cabina';
+      } else {
+        if (camera.parent !== scene) scene.add(camera);
+        hudCamLabel.textContent = 'Visuale: Esterna';
+      }
+    }
+
+    function togglePCCamera() {
+      if (renderer.xr.isPresenting) return;
+      gameState.camMode = gameState.camMode === 'cab' ? 'orbit' : 'cab';
+      applyPCCameraMode();
+      audioEngine.playClick(620);
+      showToast(gameState.camMode === 'cab' ? 'Visuale in Cabina (1ª persona)' : 'Visuale Esterna Orbitale (trascina / rotellina)');
+    }
+
+    function toggleMute() {
+      audioEngine.init();
+      gameState.audioMuted = !gameState.audioMuted;
+      audioEngine.setMuted(gameState.audioMuted);
+      btnAudio.textContent = gameState.audioMuted ? 'Audio: OFF (M)' : 'Audio: ON (M)';
+      if (typeof syncAudioSeg === 'function') syncAudioSeg(gameState.audioMuted ? 'off' : 'on');
+    }
+
+    btnCam.addEventListener('click', togglePCCamera);
+    btnAudio.addEventListener('click', toggleMute);
+    btnReset.addEventListener('click', () => { audioEngine.init(); resetShift(); });
+
+
+    // =========================================================================
+    // 10b. MENU PRINCIPALE / PAUSA / FINE TURNO (solo PC; in VR il gioco non va mai in pausa)
+    // =========================================================================
+    let menuOpen = true;
+    let menuMode = 'start';   // 'start' | 'pause' | 'done'
+    let menuAngle = 0.6;
+
+    const menuOverlay = document.getElementById('menu-overlay');
+    const menuEyebrow = document.getElementById('menu-eyebrow');
+    const menuTitle = document.getElementById('menu-title');
+    const menuSub = document.getElementById('menu-sub');
+    const mPlay = document.getElementById('m-play');
+    const mPlayLabel = document.getElementById('m-play-label');
+    const mNew = document.getElementById('m-new');
+    const menuScreens = {
+      main: document.getElementById('screen-main'),
+      controls: document.getElementById('screen-controls'),
+      settings: document.getElementById('screen-settings')
+    };
+    document.body.classList.add('menu-open');
+
+    function showMenuScreen(name) {
+      Object.entries(menuScreens).forEach(([k, el]) => el.classList.toggle('active', k === name));
+      const first = menuScreens[name].querySelector('button');
+      if (first) first.focus({ preventScroll: true });
+    }
+
+    function openMenu(mode) {
+      menuMode = mode;
+      menuOpen = true;
+      keys.clear();
+      document.body.classList.add('menu-open');
+      menuOverlay.classList.add('visible');
+      if (mode === 'start') {
+        menuEyebrow.textContent = 'Cantiere urbano · WebXR';
+        menuTitle.textContent = 'Mini-Escavatore Urbano';
+        menuSub.textContent = 'Scava nell\'area di lavoro e riempi il cassone scarrabile. Funziona su PC e in VR con Meta Quest.';
+        mPlayLabel.textContent = 'Inizia il turno';
+        mNew.hidden = true;
+      } else if (mode === 'pause') {
+        menuEyebrow.textContent = 'In pausa';
+        menuTitle.textContent = 'Menu';
+        menuSub.textContent = 'Cassone: ' + Math.round(gameState.dumpsterFill * 100) + '% pieno.';
+        mPlayLabel.textContent = 'Riprendi';
+        mNew.hidden = false;
+      } else {
+        menuEyebrow.textContent = 'Turno completato';
+        menuTitle.textContent = 'Ottimo lavoro!';
+        menuSub.textContent = 'Il cassone è pieno al 100%. Pronto per un altro turno?';
+        mPlayLabel.textContent = 'Nuovo turno';
+        mNew.hidden = true;
+      }
+      showMenuScreen('main');
+    }
+
+    function closeMenu(silent = false) {
+      menuOpen = false;
+      document.body.classList.remove('menu-open');
+      menuOverlay.classList.remove('visible');
+      if (!silent) applyPCCameraMode();
+    }
+
+    function updateMenuCamera(dt) {
+      menuAngle += dt * 0.10;
+      if (camera.parent !== scene) scene.add(camera);
+      const r = 19;
+      camera.position.set(Math.sin(menuAngle) * r, 6.2, -4 + Math.cos(menuAngle) * r * 0.85);
+      camera.lookAt(0, 1.0, -5);
+    }
+
+    mPlay.addEventListener('click', () => {
+      audioEngine.init();
+      audioEngine.playClick(620);
+      if (menuMode === 'done') resetShift();
+      closeMenu();
+    });
+    mNew.addEventListener('click', () => { audioEngine.init(); closeMenu(); resetShift(); });
+    document.getElementById('m-controls').addEventListener('click', () => showMenuScreen('controls'));
+    document.getElementById('m-settings').addEventListener('click', () => showMenuScreen('settings'));
+    document.querySelectorAll('.m-back').forEach(b => b.addEventListener('click', () => showMenuScreen('main')));
+    document.getElementById('btn-menu').addEventListener('click', () => { audioEngine.init(); openMenu('pause'); });
+
+    function bindSeg(id, onPick) {
+      const seg = document.getElementById(id);
+      seg.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+        seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+        onPick(btn.dataset.v);
+      }));
+      return (v) => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    }
+
+    const setVol = document.getElementById('set-vol');
+    const setVolVal = document.getElementById('set-vol-val');
+    setVol.addEventListener('input', () => { setVolVal.textContent = setVol.value + '%'; });
+    // volume master: 0..100% mappato su 0..1 (default 45%)
+    setVol.addEventListener('input', () => audioEngine.setVolume(Number(setVol.value) / 100));
+
+    const setSens = document.getElementById('set-sens');
+    const setSensVal = document.getElementById('set-sens-val');
+    setSens.addEventListener('input', () => {
+      gameState.mouseSens = Number(setSens.value) / 100;
+      setSensVal.textContent = setSens.value + '%';
+    });
+
+    const syncAudioSeg = bindSeg('seg-audio', (v) => {
+      const wantMuted = v === 'off';
+      if (wantMuted !== gameState.audioMuted) toggleMute();
+    });
+    bindSeg('seg-diff', (v) => {
+      gameState.fillPerClod = v === 'easy' ? 0.022 : v === 'hard' ? 0.009 : 0.0145;
+    });
+    bindSeg('seg-cam', (v) => {
+      gameState.camMode = v;
+      hudCamLabel.textContent = v === 'cab' ? 'Visuale: Cabina' : 'Visuale: Esterna';
+    });
+
+    function updatePCControls(dt) {
+      const targetLX = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      const targetLY = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+      const targetRX = ((keys.has('ArrowRight') || keys.has('KeyL')) ? 1 : 0) - ((keys.has('ArrowLeft') || keys.has('KeyJ')) ? 1 : 0);
+      const targetRY = ((keys.has('ArrowUp') || keys.has('KeyI')) ? 1 : 0) - ((keys.has('ArrowDown') || keys.has('KeyK')) ? 1 : 0);
+
+      const smooth = Math.min(1, dt * 11);
+      controlsState.leftX = lerp(controlsState.leftX, targetLX, smooth);
+      controlsState.leftY = lerp(controlsState.leftY, targetLY, smooth);
+      controlsState.rightX = lerp(controlsState.rightX, targetRX, smooth);
+      controlsState.rightY = lerp(controlsState.rightY, targetRY, smooth);
+      controlsState.driveMode = keys.has('ShiftLeft') || keys.has('ShiftRight');
+
+      if (gameState.camMode === 'cab') {
+        camera.rotation.set(pcHeadPitch, pcHeadYaw, 0, 'YXZ');
+      } else {
+        const focus = excavatorRoot.position.clone().add(new THREE.Vector3(0, 1.35, -0.6));
+        const cx = focus.x + Math.sin(orbitYaw) * Math.cos(orbitPitch) * orbitDist;
+        const cy = focus.y + Math.sin(orbitPitch) * orbitDist;
+        const cz = focus.z + Math.cos(orbitYaw) * Math.cos(orbitPitch) * orbitDist;
+        camera.position.set(cx, Math.max(0.4, cy), cz);
+        camera.lookAt(focus);
+      }
+    }
+
+    // =========================================================================
+    // 11. SISTEMA ZOLLE DI TERRA FISICHE (INSTANCEDMESH) & SCARICO NEL CASSONE
+    // =========================================================================
+    const MAX_CLODS = 140;
+    const clodGeo = new THREE.DodecahedronGeometry(0.088, 0);
+    const clodInst = new THREE.InstancedMesh(clodGeo, matDirt, MAX_CLODS);
+    clodInst.castShadow = true;
+    clodInst.receiveShadow = true;
+    clodInst.frustumCulled = false;
+    scene.add(clodInst);
+
+    const clods = [];
+    const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < MAX_CLODS; i++) {
+      clods.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        rot: new THREE.Euler(),
+        rotVel: new THREE.Vector3(),
+        scale: new THREE.Vector3(1, 1, 1),
+        age: 0,
+        settled: false
+      });
+      clodInst.setMatrixAt(i, hiddenMatrix);
+    }
+    clodInst.instanceMatrix.needsUpdate = true;
+
+    let clodCursor = 0;
+    function spawnDirtClod(originWorld, initialVel) {
+      const c = clods[clodCursor];
+      clodCursor = (clodCursor + 1) % MAX_CLODS;
+      c.active = true;
+      c.settled = false;
+      c.age = 0;
+      c.pos.copy(originWorld);
+      c.pos.x += (Math.random() - 0.5) * 0.24;
+      c.pos.z += (Math.random() - 0.5) * 0.24;
+      c.vel.copy(initialVel);
+      c.vel.x += (Math.random() - 0.5) * 0.65;
+      c.vel.y += -0.35 - Math.random() * 0.5;
+      c.vel.z += (Math.random() - 0.5) * 0.65;
+      c.rot.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      c.rotVel.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
+      const s = 0.72 + Math.random() * 0.65;
+      c.scale.set(s * (0.85 + Math.random() * 0.35), s * 0.78, s * (0.85 + Math.random() * 0.35));
+    }
+
+    const clodDummy = new THREE.Object3D();
+    function updateClods(dt) {
+      let dirty = false;
+      const dHalfX = DUMPSTER.width * 0.5 - DUMPSTER.wallThick;
+      const dHalfZ = DUMPSTER.length * 0.5 - DUMPSTER.wallThick;
+      const fillTopY = 0.18 + gameState.dumpsterFill * 0.88;
+
+      for (let i = 0; i < MAX_CLODS; i++) {
+        const c = clods[i];
+        if (!c.active) continue;
+        dirty = true;
+        c.age += dt;
+
+        if (!c.settled) {
+          c.vel.y -= 9.81 * dt;
+          c.pos.addScaledVector(c.vel, dt);
+          c.rot.x += c.rotVel.x * dt;
+          c.rot.y += c.rotVel.y * dt;
+          c.rot.z += c.rotVel.z * dt;
+
+          const relX = c.pos.x - DUMPSTER.x;
+          const relZ = c.pos.z - DUMPSTER.z;
+          const insideX = Math.abs(relX) < dHalfX;
+          const insideZ = Math.abs(relZ) < dHalfZ;
+
+          if (insideX && insideZ && c.pos.y <= fillTopY + 0.14 && c.pos.y >= 0.05) {
+            c.active = false;
+            clodInst.setMatrixAt(i, hiddenMatrix);
+
+            if (!gameState.shiftCompleted) {
+              gameState.dumpsterFill = clamp(gameState.dumpsterFill + gameState.fillPerClod, 0, 1);
+              updateDumpsterVisual();
+              audioEngine.playDumpThud(0.45);
+              if (renderer.xr.isPresenting) {
+                pulseHaptic(1, 0.18, 22);
+              }
+              if (gameState.dumpsterFill >= 1) {
+                gameState.shiftCompleted = true;
+                audioEngine.playCompletionChime();
+                showToast('Turno Completato! Cassone pieno al 100%', 3500);
+                setTimeout(() => { if (!renderer.xr.isPresenting && gameState.shiftCompleted) openMenu('done'); }, 2200);
+                if (renderer.xr.isPresenting) {
+                  pulseHaptic(0, 0.65, 140);
+                  pulseHaptic(1, 0.65, 140);
+                }
+              }
+            }
+            continue;
+          }
+
+          if (Math.abs(relX) < DUMPSTER.width * 0.5 + 0.08 && Math.abs(relZ) < DUMPSTER.length * 0.5 + 0.08 && c.pos.y < DUMPSTER.height + 0.06 && c.pos.y > 0.12) {
+            if (!insideX || !insideZ) {
+              c.vel.x *= -0.4;
+              c.vel.z *= -0.4;
+              c.vel.y = Math.abs(c.vel.y) * 0.25;
+            }
+          }
+
+          const groundY = getPitHeightAtWorld(c.pos.x, c.pos.z) + 0.05;
+          if (c.pos.y <= groundY) {
+            c.pos.y = groundY;
+            c.vel.y = -c.vel.y * 0.18;
+            c.vel.x *= 0.5;
+            c.vel.z *= 0.5;
+            if (Math.abs(c.vel.y) < 0.35) {
+              c.settled = true;
+              c.age = 0;
+            }
+          }
+        } else {
+          if (c.age > 3.5) {
+            const fade = clamp(1 - (c.age - 3.5) / 1.2, 0, 1);
+            if (fade <= 0.02) {
+              c.active = false;
+              clodInst.setMatrixAt(i, hiddenMatrix);
+              continue;
+            }
+            clodDummy.scale.copy(c.scale).multiplyScalar(fade);
+          } else {
+            clodDummy.scale.copy(c.scale);
+          }
+          clodDummy.position.copy(c.pos);
+          clodDummy.rotation.copy(c.rot);
+          clodDummy.updateMatrix();
+          clodInst.setMatrixAt(i, clodDummy.matrix);
+          continue;
+        }
+
+        clodDummy.position.copy(c.pos);
+        clodDummy.rotation.copy(c.rot);
+        clodDummy.scale.copy(c.scale);
+        clodDummy.updateMatrix();
+        clodInst.setMatrixAt(i, clodDummy.matrix);
+      }
+
+      if (dirty) clodInst.instanceMatrix.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 12. SIMULAZIONE ESCAVATORE, SCAVO E SCARICO
+    // =========================================================================
+    const prevTeethPos = new THREE.Vector3();
+    const curTeethPos = new THREE.Vector3();
+    const teethVel = new THREE.Vector3();
+    const mouthOrigin = new THREE.Vector3();
+    const mouthNormalLocal = new THREE.Vector3(0, 0, 1);
+    const mouthNormalWorld = new THREE.Vector3();
+    let dumpEmitAccum = 0;
+    let firstFrame = true;
+
+    const DRIVE_BOUNDS = { minX: -9.4, maxX: 11.4, minZ: -13.0, maxZ: 9.0 };
+
+    function updateExcavatorSimulation(dt) {
+      const maxTilt = THREE.MathUtils.degToRad(28);
+      leftJoystick.pivot.rotation.z = -controlsState.leftX * maxTilt;
+      leftJoystick.pivot.rotation.x = -controlsState.leftY * maxTilt;
+      rightJoystick.pivot.rotation.z = -controlsState.rightX * maxTilt;
+      rightJoystick.pivot.rotation.x = -controlsState.rightY * maxTilt;
+
+      let hydroActivity = 0;
+
+      if (controlsState.driveMode) {
+        const leftTrack = controlsState.leftY;
+        const rightTrack = controlsState.rightY;
+        const fwdSpeed = (leftTrack + rightTrack) * 0.5 * 1.55;
+        const turnSpeed = (rightTrack - leftTrack) * 0.72;
+
+        excavatorRoot.rotation.y += turnSpeed * dt;
+
+        const fwdVec = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), excavatorRoot.rotation.y);
+        // Area percorribile allargata (cantiere 26x26 m); collisione con il cassone gestita per asse
+        const nextX = clamp(excavatorRoot.position.x + fwdVec.x * fwdSpeed * dt, DRIVE_BOUNDS.minX, DRIVE_BOUNDS.maxX);
+        const nextZ = clamp(excavatorRoot.position.z + fwdVec.z * fwdSpeed * dt, DRIVE_BOUNDS.minZ, DRIVE_BOUNDS.maxZ);
+
+        const hitsDumpster = (px, pz) =>
+          Math.abs(px - DUMPSTER.x) < DUMPSTER.width * 0.5 + 1.0 &&
+          Math.abs(pz - DUMPSTER.z) < DUMPSTER.length * 0.5 + 1.0;
+        if (!hitsDumpster(nextX, excavatorRoot.position.z)) excavatorRoot.position.x = nextX;
+        if (!hitsDumpster(excavatorRoot.position.x, nextZ)) excavatorRoot.position.z = nextZ;
+
+        trackTexLeft.map.offset.y -= leftTrack * dt * 1.6;
+        trackTexLeft.bumpMap.offset.y = trackTexLeft.map.offset.y;
+        trackTexRight.map.offset.y -= rightTrack * dt * 1.6;
+        trackTexRight.bumpMap.offset.y = trackTexRight.map.offset.y;
+
+        hydroActivity = Math.min(1, (Math.abs(leftTrack) + Math.abs(rightTrack)) * 0.65);
+      } else {
+        armState.turretYaw -= controlsState.leftX * 1.12 * dt;
+        armState.stickAngle = clamp(armState.stickAngle + controlsState.leftY * 1.05 * dt, -0.75, 1.02);
+        armState.boomAngle = clamp(armState.boomAngle - controlsState.rightY * 0.85 * dt, -0.56, 0.64);
+        armState.bucketAngle = clamp(armState.bucketAngle + controlsState.rightX * 1.45 * dt, -1.18, 1.08);
+
+        applyArmKinematics();
+
+        hydroActivity = Math.min(1,
+          (Math.abs(controlsState.leftX) + Math.abs(controlsState.leftY) +
+           Math.abs(controlsState.rightX) + Math.abs(controlsState.rightY)) * 0.55
+        );
+      }
+
+      gameState.hydraulicLoad = lerp(gameState.hydraulicLoad, hydroActivity, Math.min(1, dt * 8));
+
+      excavatorRoot.updateMatrixWorld(true);
+      updateHydraulicsVisual();
+
+      bucketTeethMarker.getWorldPosition(curTeethPos);
+      bucketMouthMarker.getWorldPosition(mouthOrigin);
+      mouthNormalWorld.copy(mouthNormalLocal).transformDirection(bucketGroup.matrixWorld).normalize();
+
+      if (firstFrame) {
+        prevTeethPos.copy(curTeethPos);
+        firstFrame = false;
+      }
+
+      teethVel.subVectors(curTeethPos, prevTeethPos).divideScalar(Math.max(dt, 0.001));
+      const teethSpeed = teethVel.length();
+
+      let digNow = 0;
+      const groundH = getPitHeightAtWorld(curTeethPos.x, curTeethPos.z);
+      const penetration = groundH + 0.07 - curTeethPos.y;
+      const isBucketOpenDump = mouthNormalWorld.y < -0.32;
+
+      if (penetration > 0 && !isBucketOpenDump) {
+        if (teethSpeed > 0.08 || penetration > 0.04) {
+          const removed = deformPitAt(curTeethPos.x, curTeethPos.z, curTeethPos.y, 0.48);
+          if (removed > 0) {
+            gameState.bucketLoad = clamp(gameState.bucketLoad + removed * 0.52, 0, 1);
+            digNow = clamp(removed * 18 + teethSpeed * 0.35, 0.25, 1);
+            if (renderer.xr.isPresenting && Math.random() < 0.35) {
+              pulseHaptic(0, 0.16 * digNow, 25);
+              pulseHaptic(1, 0.24 * digNow, 28);
+            }
+          }
+        }
+      }
+      gameState.diggingIntensity = lerp(gameState.diggingIntensity, digNow, Math.min(1, dt * 10));
+
+      if (gameState.bucketLoad > 0.008 && mouthNormalWorld.y < -0.22) {
+        const tiltFactor = clamp((-mouthNormalWorld.y - 0.22) / 0.65, 0.15, 1.0);
+        const drainRate = 0.62 * tiltFactor * dt;
+        const drained = Math.min(gameState.bucketLoad, drainRate);
+        gameState.bucketLoad -= drained;
+        dumpEmitAccum += drained * 24;
+
+        while (dumpEmitAccum >= 1) {
+          dumpEmitAccum -= 1;
+          spawnDirtClod(mouthOrigin, teethVel.clone().multiplyScalar(0.32));
+        }
+      } else {
+        dumpEmitAccum = 0;
+      }
+
+      if (gameState.bucketLoad > 0.02) {
+        bucketDirtMesh.visible = true;
+        const s = 0.28 + gameState.bucketLoad * 0.82;
+        bucketDirtMesh.scale.set(s, s * (0.65 + gameState.bucketLoad * 0.45), s);
+      } else {
+        bucketDirtMesh.visible = false;
+      }
+
+      prevTeethPos.copy(curTeethPos);
+    }
+
+    function resetShift() {
+      resetExcavationPit();
+      gameState.bucketLoad = 0;
+      gameState.dumpsterFill = 0;
+      gameState.shiftCompleted = false;
+      updateDumpsterVisual();
+      for (let i = 0; i < MAX_CLODS; i++) {
+        clods[i].active = false;
+        clodInst.setMatrixAt(i, hiddenMatrix);
+      }
+      clodInst.instanceMatrix.needsUpdate = true;
+
+      excavatorRoot.position.set(0, 0, 0);
+      excavatorRoot.rotation.set(0, 0, 0);
+      armState.turretYaw = 0;
+      armState.boomAngle = 0.12;
+      armState.stickAngle = 0.15;
+      armState.bucketAngle = -0.25;
+      applyArmKinematics();
+
+      updateDashboardCanvas(true);
+      audioEngine.playClick(760);
+      showToast('Nuovo turno avviato! Scava la terra e riempi il cassone a destra.');
+    }
+
+    // =========================================================================
+    // 13. RESIZE RESPONSIVO E LOOP DI ANIMAZIONE WEBXR
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Menu/pausa (solo PC): simulazione ferma, camera panoramica lenta attorno al cantiere
+      if (menuOpen && !renderer.xr.isPresenting) {
+        updateMenuCamera(dt);
+        updateClouds(dt);
+        audioEngine.update(0, 0, false);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (renderer.xr.isPresenting) {
+        updateVRControls(dt);
+      } else {
+        updatePCControls(dt);
+      }
+
+      updateExcavatorSimulation(dt);
+      updateClods(dt);
+      updateClouds(dt);
+      updateDashboardCanvas(false);
+      audioEngine.update(gameState.hydraulicLoad, gameState.diggingIntensity, controlsState.driveMode);
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', () => {
+      applyPCCameraMode();
+      updateDashboardCanvas(true);
+      updateHydraulicsVisual();
+      renderer.setAnimationLoop(animate);
+      openMenu('start');
+    });
+  </script>
+</body>
+</html>
